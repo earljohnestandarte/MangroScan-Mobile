@@ -1,0 +1,235 @@
+import * as Network from "expo-network";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { checklistSeed, currentUser, flightSessionsSeed, missionsSeed, settingsSeed, syncQueueSeed, uploadSeed, validationSeed } from "../data/mockData";
+import { clearFieldDrafts, loadJson, saveJson } from "../services/storage.service";
+import { syncOutbox } from "../services/sync.service";
+import type { AppSettings, ChecklistRecord, FieldUser, FlightSession, Mission, SyncQueueItem, UploadRecord, ValidationRecord } from "../types/domain";
+
+interface FieldAppState {
+  user: FieldUser;
+  online: boolean;
+  missions: Mission[];
+  flights: FlightSession[];
+  checklists: ChecklistRecord[];
+  uploads: UploadRecord[];
+  validations: ValidationRecord[];
+  outbox: SyncQueueItem[];
+  settings: AppSettings;
+  selectedMissionId: string;
+  setSelectedMissionId: (id: string) => void;
+  saveChecklist: (record: ChecklistRecord) => void;
+  updateFlight: (id: string, patch: Partial<FlightSession>) => void;
+  addUpload: (record: UploadRecord) => void;
+  removeUpload: (id: string) => void;
+  addValidation: (record: ValidationRecord) => void;
+  retryFailed: () => void;
+  syncNow: () => Promise<void>;
+  clearDrafts: () => Promise<void>;
+}
+
+const FieldAppContext = createContext<FieldAppState | undefined>(undefined);
+
+const keys = {
+  missions: "missions",
+  flights: "flights",
+  checklists: "checklists",
+  uploads: "uploads",
+  validations: "validations",
+  outbox: "outbox",
+  settings: "settings"
+};
+
+const now = () => new Date().toISOString();
+
+function makeOutbox(entityType: SyncQueueItem["entityType"], operationType: SyncQueueItem["operationType"], entityPayload: unknown): SyncQueueItem {
+  const timestamp = now();
+  return {
+    localId: `outbox-${Date.now()}-${Math.round(Math.random() * 1000)}`,
+    entityType,
+    operationType,
+    entityPayload,
+    syncStatus: "pending_sync",
+    retryCount: 0,
+    createdAt: timestamp,
+    updatedAt: timestamp
+  };
+}
+
+export function FieldAppProvider({ children }: { children: React.ReactNode }) {
+  const [online, setOnline] = useState(true);
+  const [missions, setMissions] = useState<Mission[]>(missionsSeed);
+  const [flights, setFlights] = useState<FlightSession[]>(flightSessionsSeed);
+  const [checklists, setChecklists] = useState<ChecklistRecord[]>(checklistSeed);
+  const [uploads, setUploads] = useState<UploadRecord[]>(uploadSeed);
+  const [validations, setValidations] = useState<ValidationRecord[]>(validationSeed);
+  const [outbox, setOutbox] = useState<SyncQueueItem[]>(syncQueueSeed);
+  const [settings, setSettings] = useState<AppSettings>(settingsSeed);
+  const [selectedMissionId, setSelectedMissionId] = useState(missionsSeed[0]?.id ?? "");
+
+  useEffect(() => {
+    let mounted = true;
+    async function hydrate() {
+      const [storedMissions, storedFlights, storedChecklists, storedUploads, storedValidations, storedOutbox, storedSettings] =
+        await Promise.all([
+          loadJson(keys.missions, missionsSeed),
+          loadJson(keys.flights, flightSessionsSeed),
+          loadJson(keys.checklists, checklistSeed),
+          loadJson(keys.uploads, uploadSeed),
+          loadJson(keys.validations, validationSeed),
+          loadJson(keys.outbox, syncQueueSeed),
+          loadJson(keys.settings, settingsSeed)
+        ]);
+      if (!mounted) return;
+      setMissions(storedMissions);
+      setFlights(storedFlights);
+      setChecklists(storedChecklists);
+      setUploads(storedUploads);
+      setValidations(storedValidations);
+      setOutbox(storedOutbox);
+      setSettings(storedSettings);
+      setSelectedMissionId(storedMissions[0]?.id ?? "");
+    }
+    hydrate();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      const state = await Network.getNetworkStateAsync();
+      setOnline(Boolean(state.isConnected && state.isInternetReachable !== false));
+    }, 5000);
+    Network.getNetworkStateAsync().then((state) => setOnline(Boolean(state.isConnected && state.isInternetReachable !== false)));
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    saveJson(keys.missions, missions);
+  }, [missions]);
+  useEffect(() => {
+    saveJson(keys.flights, flights);
+  }, [flights]);
+  useEffect(() => {
+    saveJson(keys.checklists, checklists);
+  }, [checklists]);
+  useEffect(() => {
+    saveJson(keys.uploads, uploads);
+  }, [uploads]);
+  useEffect(() => {
+    saveJson(keys.validations, validations);
+  }, [validations]);
+  useEffect(() => {
+    saveJson(keys.outbox, outbox);
+  }, [outbox]);
+  useEffect(() => {
+    saveJson(keys.settings, settings);
+  }, [settings]);
+
+  const enqueue = useCallback((item: SyncQueueItem) => {
+    setOutbox((queue) => [item, ...queue]);
+  }, []);
+
+  const saveChecklist = useCallback(
+    (record: ChecklistRecord) => {
+      setChecklists((items) => [record, ...items.filter((item) => item.id !== record.id)]);
+      enqueue(makeOutbox("checklist", "create", record));
+    },
+    [enqueue]
+  );
+
+  const updateFlight = useCallback(
+    (id: string, patch: Partial<FlightSession>) => {
+      setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, ...patch, syncStatus: "pending_sync" } : flight)));
+      enqueue(makeOutbox("flight_session", "update", { id, patch }));
+    },
+    [enqueue]
+  );
+
+  const addUpload = useCallback(
+    (record: UploadRecord) => {
+      setUploads((items) => [record, ...items]);
+      enqueue(makeOutbox("upload", "upload", record));
+    },
+    [enqueue]
+  );
+
+  const removeUpload = useCallback((id: string) => {
+    setUploads((items) => items.filter((item) => item.id !== id));
+  }, []);
+
+  const addValidation = useCallback(
+    (record: ValidationRecord) => {
+      setValidations((items) => [record, ...items]);
+      enqueue(makeOutbox("validation_record", "create", record));
+    },
+    [enqueue]
+  );
+
+  const retryFailed = useCallback(() => {
+    setOutbox((items) =>
+      items.map((item) => (item.syncStatus === "failed" ? { ...item, syncStatus: "pending_sync", errorMessage: undefined } : item))
+    );
+    setUploads((items) =>
+      items.map((item) => (item.syncStatus === "failed" ? { ...item, syncStatus: "pending_sync", errorMessage: undefined } : item))
+    );
+  }, []);
+
+  const syncNow = useCallback(async () => {
+    setOutbox((items) => items.map((item) => (item.syncStatus === "synced" ? item : { ...item, syncStatus: "syncing" })));
+    const synced = await syncOutbox(outbox, online);
+    setOutbox(synced);
+    const syncedIds = new Set(synced.filter((item) => item.syncStatus === "synced").map((item) => {
+      const payload = item.entityPayload as { id?: string };
+      return payload.id;
+    }));
+    setUploads((items) => items.map((item) => (syncedIds.has(item.id) ? { ...item, syncStatus: "synced", progress: 100 } : item)));
+    setSettings((value) => ({ ...value, lastSyncAt: new Date().toLocaleString() }));
+  }, [online, outbox]);
+
+  const clearDrafts = useCallback(async () => {
+    await clearFieldDrafts();
+    setMissions(missionsSeed);
+    setFlights(flightSessionsSeed);
+    setChecklists(checklistSeed);
+    setUploads(uploadSeed);
+    setValidations(validationSeed);
+    setOutbox(syncQueueSeed);
+    setSettings(settingsSeed);
+  }, []);
+
+  const value = useMemo<FieldAppState>(
+    () => ({
+      user: currentUser,
+      online,
+      missions,
+      flights,
+      checklists,
+      uploads,
+      validations,
+      outbox,
+      settings,
+      selectedMissionId,
+      setSelectedMissionId,
+      saveChecklist,
+      updateFlight,
+      addUpload,
+      removeUpload,
+      addValidation,
+      retryFailed,
+      syncNow,
+      clearDrafts
+    }),
+    [online, missions, flights, checklists, uploads, validations, outbox, settings, selectedMissionId, saveChecklist, updateFlight, addUpload, removeUpload, addValidation, retryFailed, syncNow, clearDrafts]
+  );
+
+  return <FieldAppContext.Provider value={value}>{children}</FieldAppContext.Provider>;
+}
+
+export function useFieldApp() {
+  const context = useContext(FieldAppContext);
+  if (!context) {
+    throw new Error("useFieldApp must be used within FieldAppProvider");
+  }
+  return context;
+}

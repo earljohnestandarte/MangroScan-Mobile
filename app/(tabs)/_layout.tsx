@@ -1,35 +1,47 @@
-import { Tabs } from 'expo-router';
-import React from 'react';
+import { Tabs } from "expo-router";
+import { Text, type ColorValue } from "react-native";
+import { colors } from "../../theme/theme";
 
-import { HapticTab } from '@/components/haptic-tab';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+const tabs = [
+  ["index", "Dashboard", "⌂"],
+  ["missions", "Missions", "◎"],
+  ["checklists", "Checklists", "✓"],
+  ["uploads", "Upload Queue", "⇧"],
+  ["sync", "Sync Center", "↻"],
+  ["validation", "Validation", "⌖"],
+  ["settings", "Settings", "⚙"]
+] as const;
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
-
+export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
         headerShown: false,
-        tabBarButton: HapticTab,
-      }}>
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: 'Explore',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="paperplane.fill" color={color} />,
-        }}
-      />
+        tabBarActiveTintColor: colors.green,
+        tabBarInactiveTintColor: colors.muted,
+        tabBarStyle: {
+          minHeight: 68,
+          paddingBottom: 10,
+          paddingTop: 8,
+          borderTopColor: colors.line
+        },
+        tabBarLabelStyle: { fontWeight: "800", fontSize: 11 }
+      }}
+    >
+      {tabs.map(([name, title, icon]) => (
+        <Tabs.Screen
+          key={name}
+          name={name}
+          options={{
+            title,
+            tabBarIcon: ({ color }) => <TabIcon icon={icon} color={color} />
+          }}
+        />
+      ))}
     </Tabs>
   );
+}
+
+function TabIcon({ icon, color }: { icon: string; color: ColorValue }) {
+  return <Text style={{ color, fontSize: 18, fontWeight: "900" }}>{icon}</Text>;
 }

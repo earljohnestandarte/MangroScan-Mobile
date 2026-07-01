@@ -1,98 +1,73 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { router } from "expo-router";
+import { Text, View, useWindowDimensions } from "react-native";
+import { AppShell } from "../../components/AppShell";
+import { MetricCard } from "../../components/MetricCard";
+import { MissionCard } from "../../components/MissionCard";
+import { PrimaryActionButton } from "../../components/PrimaryActionButton";
+import { ScreenHeader } from "../../components/ScreenHeader";
+import { StatusBadge } from "../../components/StatusBadge";
+import { useFieldApp } from "../../state/FieldAppContext";
+import { colors, sharedStyles, spacing } from "../../theme/theme";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+export default function DashboardScreen() {
+  const { width } = useWindowDimensions();
+  const { missions, flights, checklists, uploads, outbox, selectedMissionId, setSelectedMissionId, syncNow } = useFieldApp();
+  const activeMission = missions.find((mission) => mission.id === selectedMissionId) ?? missions[0];
+  const pendingChecklists = checklists.filter((item) => item.syncStatus !== "synced").length;
+  const failedUploads = uploads.filter((item) => item.syncStatus === "failed").length;
+  const pendingSync = outbox.filter((item) => item.syncStatus !== "synced").length;
+  const todaysFlights = flights.filter((flight) => flight.status === "planned" || flight.status === "flying");
 
-export default function HomeScreen() {
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <AppShell>
+      <ScreenHeader
+        title="MangroScan Field"
+        subtitle="Offline-first iPad companion for drone operators and validators handling checklists, flight notes, recorded data, and sync."
+      />
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.md }}>
+        <MetricCard label="Today’s sorties" value={todaysFlights.length} hint="Planned or active flight sessions" />
+        <MetricCard label="Pending checklists" value={pendingChecklists} hint="Saved locally or waiting for sync" />
+        <MetricCard label="Pending uploads" value={uploads.filter((item) => item.syncStatus !== "synced").length} hint={`${failedUploads} failed upload needs retry`} />
+        <MetricCard label="Outbox items" value={pendingSync} hint="Checklist, flight, upload, and validation records" />
+      </View>
+
+      <View style={{ flexDirection: width >= 900 ? "row" : "column", gap: spacing.lg }}>
+        <View style={{ flex: 1, gap: spacing.md }}>
+          <Text style={{ color: colors.ink, fontSize: 20, fontWeight: "900" }}>Active mission</Text>
+          {activeMission ? (
+            <MissionCard mission={activeMission} selected onPress={() => router.push("/missions")} />
+          ) : null}
+          <View style={[sharedStyles.card, { gap: spacing.md }]}>
+            <Text style={{ color: colors.ink, fontSize: 17, fontWeight: "900" }}>Quick field actions</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+              <PrimaryActionButton label="Start Checklist" onPress={() => router.push("/checklists")} />
+              <PrimaryActionButton label="Import Data" variant="secondary" onPress={() => router.push("/uploads")} />
+              <PrimaryActionButton label="Sync Now" variant="secondary" onPress={syncNow} />
+            </View>
+          </View>
+        </View>
+
+        <View style={{ flex: 1, gap: spacing.md }}>
+          <Text style={{ color: colors.ink, fontSize: 20, fontWeight: "900" }}>Mission offline cache</Text>
+          {missions.map((mission) => (
+            <MissionCard key={mission.id} mission={mission} selected={mission.id === selectedMissionId} onPress={() => setSelectedMissionId(mission.id)} />
+          ))}
+        </View>
+      </View>
+
+      <View style={[sharedStyles.card, { gap: spacing.md }]}>
+        <Text style={{ color: colors.ink, fontSize: 18, fontWeight: "900" }}>Recent field queue</Text>
+        {outbox.slice(0, 4).map((item) => (
+          <View key={item.localId} style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.md, alignItems: "center" }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.ink, fontWeight: "800" }}>{item.entityType.replaceAll("_", " ")} · {item.operationType}</Text>
+              <Text style={{ color: colors.muted, fontSize: 12 }}>{item.updatedAt}</Text>
+            </View>
+            <StatusBadge status={item.syncStatus} />
+          </View>
+        ))}
+      </View>
+    </AppShell>
   );
 }
-
-const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
-});
