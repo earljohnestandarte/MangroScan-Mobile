@@ -1,47 +1,58 @@
+import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
-import { Text, type ColorValue } from "react-native";
-import { colors } from "../../theme/theme";
+import { Platform } from "react-native";
+import { colors, shadows, spacing } from "../../theme/theme";
 
 const tabs = [
-  ["index", "Dashboard", "⌂"],
-  ["missions", "Missions", "◎"],
-  ["checklists", "Checklists", "✓"],
-  ["uploads", "Upload Queue", "⇧"],
-  ["sync", "Sync Center", "↻"],
-  ["validation", "Validation", "⌖"],
-  ["settings", "Settings", "⚙"]
-] as const;
+  { name: "index", title: "Dashboard", icon: "grid" as const, iconOutline: "grid-outline" as const },
+  { name: "missions", title: "Missions", icon: "navigate" as const, iconOutline: "navigate-outline" as const },
+  { name: "checklists", title: "Checklists", icon: "checkbox" as const, iconOutline: "checkbox-outline" as const },
+  { name: "uploads", title: "Uploads", icon: "cloud-upload" as const, iconOutline: "cloud-upload-outline" as const },
+  { name: "sync", title: "Sync", icon: "sync" as const, iconOutline: "sync-outline" as const },
+  { name: "validation", title: "Validate", icon: "leaf" as const, iconOutline: "leaf-outline" as const },
+  { name: "settings", title: "Settings", icon: "settings" as const, iconOutline: "settings-outline" as const },
+];
 
 export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.green,
-        tabBarInactiveTintColor: colors.muted,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.subtle,
         tabBarStyle: {
-          minHeight: 68,
-          paddingBottom: 10,
-          paddingTop: 8,
-          borderTopColor: colors.line
+          minHeight: Platform.OS === "ios" ? 84 : 68,
+          paddingBottom: Platform.OS === "ios" ? 24 : 8,
+          paddingTop: spacing.xs,
+          backgroundColor: colors.surface,
+          borderTopColor: colors.lineLight,
+          borderTopWidth: 1,
+          ...shadows.sm,
         },
-        tabBarLabelStyle: { fontWeight: "800", fontSize: 11 }
+        tabBarLabelStyle: {
+          fontWeight: "600",
+          fontSize: 10,
+          letterSpacing: 0.2,
+          marginTop: 2,
+        },
       }}
     >
-      {tabs.map(([name, title, icon]) => (
+      {tabs.map((tab) => (
         <Tabs.Screen
-          key={name}
-          name={name}
+          key={tab.name}
+          name={tab.name}
           options={{
-            title,
-            tabBarIcon: ({ color }) => <TabIcon icon={icon} color={color} />
+            title: tab.title,
+            tabBarIcon: ({ color, focused }) => (
+              <Ionicons
+                name={focused ? tab.icon : tab.iconOutline}
+                size={22}
+                color={color}
+              />
+            ),
           }}
         />
       ))}
     </Tabs>
   );
-}
-
-function TabIcon({ icon, color }: { icon: string; color: ColorValue }) {
-  return <Text style={{ color, fontSize: 18, fontWeight: "900" }}>{icon}</Text>;
 }

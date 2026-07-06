@@ -4,10 +4,28 @@ import { ConnectionIndicator } from "./ConnectionIndicator";
 
 export function ScreenHeader({ title, subtitle }: { title: string; subtitle: string }) {
   return (
-    <View style={{ gap: spacing.sm }}>
+    <View style={{ gap: spacing.xs }}>
       <ConnectionIndicator />
-      <Text style={{ color: colors.ink, fontSize: typography.title, fontWeight: "900", letterSpacing: -0.8 }}>{title}</Text>
-      <Text style={{ color: colors.muted, fontSize: 15, lineHeight: 22, maxWidth: 720 }}>{subtitle}</Text>
+      <Text
+        style={{
+          color: colors.ink,
+          ...typography.display,
+          marginTop: spacing.xxs,
+        }}
+      >
+        {title}
+      </Text>
+      <Text
+        style={{
+          color: colors.muted,
+          ...typography.caption,
+          lineHeight: 20,
+          maxWidth: 560,
+        }}
+        numberOfLines={2}
+      >
+        {subtitle}
+      </Text>
     </View>
   );
 }

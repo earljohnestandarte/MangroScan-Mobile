@@ -1,34 +1,195 @@
+import * as Haptics from "expo-haptics";
 import { Pressable, Text, View } from "react-native";
-import type { Mission } from "../types/domain";
-import { colors, sharedStyles, spacing } from "../theme/theme";
-import { StatusBadge } from "./StatusBadge";
+import { colors, radius, spacing, statusPalette, shadows, getMatchingBorder } from "../theme/theme";
 
-export function MissionCard({ mission, selected, onPress }: { mission: Mission; selected?: boolean; onPress: () => void }) {
+export function MissionCard({
+  mission,
+  selected,
+  onPress,
+}: {
+  mission: {
+    id: string;
+    code: string;
+    title: string;
+    siteName: string;
+    status: string;
+    syncStatus: string;
+    coverageCompleted: number;
+    coverageTarget: number;
+    assignedDrone: string;
+    offlineAvailable: boolean;
+  };
+  selected?: boolean;
+  onPress: () => void;
+}) {
+  const statusColor = statusPalette[mission.status]?.fg ?? colors.gray;
+  const statusBg = statusPalette[mission.status]?.bg ?? colors.graySoft;
+  
+  const progress =
+    mission.coverageTarget > 0
+      ? Math.min(mission.coverageCompleted / mission.coverageTarget, 1)
+      : 0;
+  const syncPalette = statusPalette[mission.syncStatus] ?? statusPalette.pending;
+
+  const handlePress = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onPress();
+  };
+
   return (
     <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        sharedStyles.card,
-        {
-          borderColor: selected ? colors.green : colors.line,
-          backgroundColor: selected ? "#fbfffc" : colors.surface,
-          opacity: pressed ? 0.9 : 1,
-          gap: spacing.md
-        }
-      ]}
+      onPress={handlePress}
+      style={({ pressed }) => ({
+        backgroundColor: statusBg,
+        borderColor: selected ? colors.primary : getMatchingBorder(statusBg),
+        borderWidth: selected ? 2 : 1,
+        borderRadius: radius.lg,
+        padding: spacing.md,
+        opacity: pressed ? 0.92 : 1,
+        gap: spacing.sm,
+        ...shadows.md,
+      })}
     >
-      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.md }}>
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "800" }}>{mission.code}</Text>
-          <Text style={{ color: colors.ink, fontSize: 18, fontWeight: "900" }}>{mission.title}</Text>
-          <Text style={{ color: colors.muted, fontSize: 13 }}>{mission.siteName}</Text>
+      {/* Header */}
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+          gap: spacing.sm,
+        }}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text
+            style={{
+              color: colors.muted,
+              fontSize: 11,
+              fontWeight: "600",
+              letterSpacing: 0.4,
+            }}
+          >
+            {mission.code}
+          </Text>
+          <Text
+            style={{
+              color: colors.ink,
+              fontSize: 16,
+              fontWeight: "600",
+              letterSpacing: -0.2,
+            }}
+          >
+            {mission.title}
+          </Text>
+          <Text style={{ color: colors.inkSecondary, fontSize: 13 }}>
+            {mission.siteName}
+          </Text>
         </View>
-        <StatusBadge status={mission.status} />
+        {/* Status */}
+        <View
+          style={{
+            alignSelf: "flex-start",
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.xxs,
+            backgroundColor: colors.white,
+            borderRadius: radius.sm,
+            paddingHorizontal: spacing.xs,
+            paddingVertical: 4,
+            borderWidth: 1,
+            borderColor: colors.lineLight,
+          }}
+        >
+          <View
+            style={{
+              width: 6,
+              height: 6,
+              borderRadius: 3,
+              backgroundColor: statusColor,
+            }}
+          />
+          <Text
+            style={{
+              color: statusColor,
+              fontSize: 11,
+              fontWeight: "600",
+              letterSpacing: 0.3,
+            }}
+          >
+            {mission.status.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())}
+          </Text>
+        </View>
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-        <StatusBadge status={mission.syncStatus} />
-        <Text style={{ color: colors.muted, fontWeight: "700", alignSelf: "center" }}>
-          {mission.coverageCompleted}/{mission.coverageTarget} ha · {mission.assignedDrone}
+
+      {/* Coverage bar */}
+      <View style={{ gap: spacing.xxs }}>
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
+          <Text style={{ color: colors.inkSecondary, fontSize: 12, fontWeight: "500" }}>
+            {mission.coverageCompleted}/{mission.coverageTarget} ha
+          </Text>
+          <Text style={{ color: colors.inkSecondary, fontSize: 12, fontWeight: "500" }}>
+            {Math.round(progress * 100)}%
+          </Text>
+        </View>
+        <View
+          style={{
+            height: 4,
+            backgroundColor: colors.white,
+            borderRadius: radius.pill,
+            overflow: "hidden",
+          }}
+        >
+          <View
+            style={{
+              width: `${Math.round(progress * 100)}%`,
+              height: 4,
+              backgroundColor: colors.primary,
+              borderRadius: radius.pill,
+            }}
+          />
+        </View>
+      </View>
+
+      {/* Footer */}
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: spacing.xs,
+          flexWrap: "wrap",
+        }}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.xxs,
+            backgroundColor: colors.white,
+            borderRadius: radius.sm,
+            paddingHorizontal: spacing.xs,
+            paddingVertical: 3,
+            borderWidth: 1,
+            borderColor: colors.lineLight,
+          }}
+        >
+          <View
+            style={{
+              width: 5,
+              height: 5,
+              borderRadius: 3,
+              backgroundColor: syncPalette.dot,
+            }}
+          />
+          <Text style={{ color: syncPalette.fg, fontSize: 10, fontWeight: "600" }}>
+            {mission.syncStatus.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())}
+          </Text>
+        </View>
+        <Text style={{ color: colors.inkSecondary, fontSize: 12, fontWeight: "500" }}>
+          {mission.assignedDrone}
         </Text>
       </View>
     </Pressable>

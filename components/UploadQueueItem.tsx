@@ -1,29 +1,166 @@
+import { Ionicons } from "@expo/vector-icons";
 import { Pressable, Text, View } from "react-native";
 import type { UploadRecord } from "../types/domain";
-import { colors, radius, sharedStyles, spacing } from "../theme/theme";
+import { colors, radius, sharedStyles, spacing, getMatchingBorder } from "../theme/theme";
 import { StatusBadge } from "./StatusBadge";
 
-export function UploadQueueItem({ upload, onRemove }: { upload: UploadRecord; onRemove: () => void }) {
+const dataTypeIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
+  rgb_image: "image-outline",
+  video: "videocam-outline",
+  lidar_point_cloud: "scan-outline",
+  depth_map: "layers-outline",
+  gps_log: "location-outline",
+  imu_log: "speedometer-outline",
+  photogrammetry_product: "cube-outline",
+  field_photo: "camera-outline",
+  supporting_document: "document-outline",
+};
+
+export function UploadQueueItem({
+  upload,
+  onRemove,
+}: {
+  upload: UploadRecord;
+  onRemove: () => void;
+}) {
+  const icon = dataTypeIcons[upload.dataType] ?? "document-outline";
+  const isFailed = upload.syncStatus === "failed";
+
   return (
-    <View style={[sharedStyles.card, { gap: spacing.md }]}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.md }}>
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text style={{ color: colors.ink, fontSize: 16, fontWeight: "900" }}>{upload.fileName}</Text>
-          <Text style={{ color: colors.muted, fontSize: 13 }}>
-            {upload.dataType.replaceAll("_", " ")} · {upload.fileSize} · {upload.mimeType}
-          </Text>
-          <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12 }}>{upload.localUri}</Text>
+    <View style={[sharedStyles.card, { gap: spacing.sm }]}>
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+          gap: spacing.sm,
+        }}
+      >
+        <View style={{ flexDirection: "row", flex: 1, gap: spacing.sm }}>
+          {/* File type icon */}
+          <View
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: radius.sm,
+              backgroundColor: isFailed ? colors.redSoft : colors.surfaceAlt,
+              borderWidth: isFailed ? 1 : 0,
+              borderColor: isFailed ? getMatchingBorder(colors.redSoft) : undefined,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Ionicons
+              name={icon}
+              size={20}
+              color={isFailed ? colors.red : colors.primary}
+            />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text
+              style={{
+                color: colors.ink,
+                fontSize: 15,
+                fontWeight: "600",
+              }}
+              numberOfLines={1}
+            >
+              {upload.fileName}
+            </Text>
+            <Text style={{ color: colors.muted, fontSize: 12 }}>
+              {upload.dataType.replaceAll("_", " ")} · {upload.fileSize}
+            </Text>
+          </View>
         </View>
         <StatusBadge status={upload.syncStatus} />
       </View>
-      <View style={{ height: 8, backgroundColor: colors.graySoft, borderRadius: radius.pill, overflow: "hidden" }}>
-        <View style={{ width: `${upload.progress}%`, height: 8, backgroundColor: upload.syncStatus === "failed" ? colors.red : colors.green }} />
+
+      {/* Progress bar */}
+      <View style={{ gap: spacing.xxs }}>
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
+          <Text style={{ color: colors.subtle, fontSize: 11 }}>
+            {upload.mimeType}
+          </Text>
+          <Text
+            style={{
+              color: isFailed ? colors.red : colors.primary,
+              fontSize: 11,
+              fontWeight: "600",
+            }}
+          >
+            {upload.progress}%
+          </Text>
+        </View>
+        <View
+          style={{
+            height: 6,
+            backgroundColor: colors.lineLight,
+            borderRadius: radius.pill,
+            overflow: "hidden",
+          }}
+        >
+          <View
+            style={{
+              width: `${upload.progress}%`,
+              height: 6,
+              backgroundColor: isFailed ? colors.red : colors.primary,
+              borderRadius: radius.pill,
+            }}
+          />
+        </View>
       </View>
-      {upload.errorMessage ? <Text style={{ color: colors.red, fontWeight: "700" }}>{upload.errorMessage}</Text> : null}
-      <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
+
+      {/* Error message */}
+      {upload.errorMessage ? (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.xs,
+            backgroundColor: colors.redSoft,
+            borderWidth: 1,
+            borderColor: getMatchingBorder(colors.redSoft),
+            borderRadius: radius.sm,
+            padding: spacing.xs,
+          }}
+        >
+          <Ionicons name="alert-circle" size={14} color={colors.red} />
+          <Text
+            style={{ color: colors.red, fontWeight: "500", fontSize: 13, flex: 1 }}
+          >
+            {upload.errorMessage}
+          </Text>
+        </View>
+      ) : null}
+
+      {/* Actions */}
+      <View
+        style={{
+          flexDirection: "row",
+          gap: spacing.sm,
+          alignItems: "center",
+          flexWrap: "wrap",
+        }}
+      >
         <StatusBadge status={upload.qualityStatus} />
-        <Pressable onPress={onRemove}>
-          <Text style={{ color: colors.red, fontWeight: "900" }}>Remove from queue</Text>
+        <Pressable
+          onPress={onRemove}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.xxs,
+            paddingVertical: spacing.xxs,
+          }}
+        >
+          <Ionicons name="trash-outline" size={14} color={colors.red} />
+          <Text style={{ color: colors.red, fontWeight: "600", fontSize: 13 }}>
+            Remove
+          </Text>
         </Pressable>
       </View>
     </View>

@@ -1,10 +1,17 @@
+import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { colors, radius, sharedStyles, spacing } from "../theme/theme";
 
-export function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
+export function FormSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
     <View style={[sharedStyles.card, { gap: spacing.md }]}>
-      <Text style={{ color: colors.ink, fontSize: 17, fontWeight: "900" }}>{title}</Text>
+      <Text style={sharedStyles.sectionTitle}>{title}</Text>
       {children}
     </View>
   );
@@ -15,7 +22,7 @@ export function FieldInput({
   value,
   onChangeText,
   placeholder,
-  multiline
+  multiline,
 }: {
   label: string;
   value: string;
@@ -23,26 +30,31 @@ export function FieldInput({
   placeholder?: string;
   multiline?: boolean;
 }) {
+  const [focused, setFocused] = useState(false);
+
   return (
-    <View style={{ gap: 7 }}>
+    <View style={{ gap: spacing.xxs }}>
       <Text style={sharedStyles.label}>{label}</Text>
       <TextInput
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
         multiline={multiline}
-        placeholderTextColor="#91a29b"
+        placeholderTextColor={colors.subtle}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         style={{
-          minHeight: multiline ? 96 : 48,
+          minHeight: multiline ? 96 : 44,
           borderRadius: radius.md,
-          borderWidth: 1,
-          borderColor: colors.line,
-          backgroundColor: "#fbfdfb",
+          borderWidth: focused ? 1.5 : 1,
+          borderColor: focused ? colors.primary : colors.line,
+          backgroundColor: focused ? colors.white : "#FAFCFB",
           color: colors.ink,
           paddingHorizontal: spacing.md,
           paddingVertical: spacing.sm,
           fontSize: 15,
-          textAlignVertical: multiline ? "top" : "center"
+          fontWeight: "400",
+          textAlignVertical: multiline ? "top" : "center",
         }}
       />
     </View>

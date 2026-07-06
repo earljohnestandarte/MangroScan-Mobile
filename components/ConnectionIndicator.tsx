@@ -10,17 +10,31 @@ export function ConnectionIndicator() {
       style={{
         alignSelf: "flex-start",
         flexDirection: "row",
-        gap: spacing.sm,
+        gap: spacing.xs,
         alignItems: "center",
         backgroundColor: online ? colors.greenSoft : colors.amberSoft,
         borderRadius: radius.pill,
-        paddingHorizontal: spacing.md,
-        paddingVertical: 7
+        paddingHorizontal: spacing.sm,
+        paddingVertical: spacing.xxs,
       }}
     >
-      <View style={{ width: 9, height: 9, borderRadius: 9, backgroundColor: online ? colors.green : colors.amber }} />
-      <Text style={{ color: online ? colors.green : colors.amber, fontSize: 12, fontWeight: "900" }}>
-        {online ? "Online" : "Offline field mode"} · {pending} pending · Last sync {settings.lastSyncAt ?? "Never"}
+      <View
+        style={{
+          width: 7,
+          height: 7,
+          borderRadius: 7,
+          backgroundColor: online ? colors.green : colors.amber,
+        }}
+      />
+      <Text
+        style={{
+          color: online ? colors.green : colors.amber,
+          fontSize: 11,
+          fontWeight: "600",
+          letterSpacing: 0.2,
+        }}
+      >
+        {online ? "Online" : "Offline"} · {pending} pending
       </Text>
     </View>
   );
