@@ -1,50 +1,60 @@
-# Welcome to your Expo app 👋
+# MangroScan Field Mobile
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Field execution is lifecycle-gated by the shared Supabase project: only approved assigned revisions are downloadable; required preflight completion queues an automatic start; only an approved `in_progress` flight can complete; and media readiness is calculated after server synchronization. The full lifecycle is documented in `../MangroScan Web/docs/OPERATIONAL_LIFECYCLE.md`.
 
-## Get started
+Expo/React Native field client for the canonical MangroScan Supabase project. It does not call the web app, an AI proxy, a private-network URL, or a custom `/api/v1` service.
 
-1. Install dependencies
+## Setup
 
-   ```bash
-   npm install
-   ```
+Requirements: Node.js 20+, npm, Expo tooling, and an Android emulator/device or iOS simulator/device.
 
-2. Start the app
+1. Install dependencies with `npm install`.
+2. Copy `.env.example` to `.env.local`.
+3. Set the public Supabase project URL and publishable/anon key used by MangroScan Web.
+4. Restart Expo after any environment change: `npx expo start --clear`.
+5. Sign in online with an active MangroScan account and download at least one assigned mission.
 
-   ```bash
-   npx expo start
-   ```
+Do not use a Supabase service-role key in this app. Authorization is enforced by Supabase Auth, canonical roles/permissions, RPC checks, RLS, and Storage policies.
 
-In the output, you'll find options to open the app in a
+The web target uses Expo SQLite's WebAssembly worker. Keep `wasm` in
+`metro.config.js` asset extensions and retain the cross-origin isolation
+headers configured for `expo-router` in `app.json`; both are required for
+SQLite in a browser.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Offline behavior
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+- Auth sessions are kept in native SecureStore. A cached profile is accepted offline only when that user has downloaded mission data.
+- Mission packages, flights, checklist templates/records, validation drafts, media metadata, outbox mutations, retries, and sync metadata are stored in SQLite.
+- Picked media is copied from temporary picker/cache URIs into the app document directory before it is queued.
+- Mutations use stable UUIDs and dedupe keys. Sync is serialized, retries are idempotent, and media uses Supabase resumable TUS uploads.
+- Server changes are pulled only after queued work is pushed. Unsynced local entities are not overwritten.
+- Checklist and validation timestamp conflicts are surfaced in Sync Center for manual review.
 
-## Get a fresh project
+Signing out removes the cached authorization profile. Removing a mission download is refused while that mission has unsynchronized work.
 
-When you're ready, run:
+## Commands
 
 ```bash
-npm run reset-project
+npm run typecheck
+npm run lint
+npm test
+npx expo export --platform android
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Server contract
 
-## Learn more
+The web repository migration `20260728000400_mobile_field_integration.sql` adds mobile-safe checklist templates, idempotency fields, media metadata, RLS/Storage policies, and these authenticated RPCs:
 
-To learn more about developing your project with Expo, look at the following resources:
+- `get_mobile_assigned_mission_packages`
+- `upsert_mobile_flight_checklist`
+- `register_mobile_media_asset`
+- `upsert_mobile_ground_truth_record`
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+The mobile client continues to use the existing canonical mission, site, flight, media, validation, species, organization, user, role, and permission tables.
 
-## Join the community
+## Operational notes
 
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- The configured mobile file limit cannot exceed the Supabase project-wide Storage upload limit.
+- SHA-256 is calculated locally for files up to 20 MB. Larger files omit the checksum to avoid loading the full payload into memory.
+- Local media is retained after a successful upload until the user explicitly removes its queue record. The web Storage object and database record are retained.
+- An authenticated field user must have the relevant canonical permissions and mission/flight assignment; otherwise RLS correctly rejects the operation.

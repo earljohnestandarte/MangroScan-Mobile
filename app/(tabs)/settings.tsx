@@ -3,12 +3,13 @@ import { Text, View } from "react-native";
 import { AppShell } from "../../components/AppShell";
 import { PrimaryActionButton } from "../../components/PrimaryActionButton";
 import { ScreenHeader } from "../../components/ScreenHeader";
-import { StatusBadge } from "../../components/StatusBadge";
 import { useFieldApp } from "../../state/FieldAppContext";
+import { useAuth } from "../../state/AuthContext";
 import { colors, radius, sharedStyles, spacing } from "../../theme/theme";
 
 export default function SettingsScreen() {
-  const { user, settings, online, outbox, clearDrafts } = useFieldApp();
+  const { settings, online, outbox, clearDrafts } = useFieldApp();
+  const { user, offlineAccess, signOut } = useAuth();
   const pendingCount = outbox.filter((item) => item.syncStatus !== "synced").length;
 
   const getInitials = (name: string) => {
@@ -45,14 +46,14 @@ export default function SettingsScreen() {
             fontWeight: "700",
             letterSpacing: 0.5
           }}>
-            {getInitials(user.fullName)}
+            {getInitials(user?.fullName ?? "?")}
           </Text>
         </View>
 
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ color: colors.ink, fontSize: 18, fontWeight: "600" }}>{user.fullName}</Text>
-          <Text style={{ color: colors.muted, fontSize: 13 }}>{user.role} · {user.organization}</Text>
-          <Text style={{ color: colors.subtle, fontSize: 12 }}>{user.email}</Text>
+          <Text style={{ color: colors.ink, fontSize: 18, fontWeight: "600" }}>{user?.fullName ?? "Field user"}</Text>
+          <Text style={{ color: colors.muted, fontSize: 13 }}>{user?.role.replaceAll("_", " ") ?? ""} · {user?.organization ?? ""}</Text>
+          <Text style={{ color: colors.subtle, fontSize: 12 }}>{user?.email ?? ""}</Text>
         </View>
       </View>
 
@@ -61,7 +62,7 @@ export default function SettingsScreen() {
         <SettingRow 
           icon="phone-portrait-outline" 
           label="App Mode" 
-          value={settings.appMode === "mock" ? "Mock field prototype" : "API Mode"} 
+          value={offlineAccess ? "Downloaded missions (offline)" : online ? "Supabase connected" : "Offline"} 
         />
         <SettingRow 
           icon="sync-outline" 
@@ -104,7 +105,7 @@ export default function SettingsScreen() {
           label="Logout Session" 
           variant="secondary" 
           icon="log-out-outline"
-          onPress={() => undefined} 
+          onPress={() => void signOut()} 
         />
       </View>
     </AppShell>

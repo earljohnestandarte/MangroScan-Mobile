@@ -1,39 +1,78 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Text, View, Image, useWindowDimensions } from "react-native";
+import { Alert, Image, Text, useWindowDimensions, View } from "react-native";
 import { AppShell } from "../../components/AppShell";
+import { EmptyState } from "../../components/EmptyState";
 import { MissionCard } from "../../components/MissionCard";
 import { PrimaryActionButton } from "../../components/PrimaryActionButton";
 import { ScreenHeader } from "../../components/ScreenHeader";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useFieldApp } from "../../state/FieldAppContext";
-import { colors, radius, sharedStyles, spacing, statusPalette } from "../../theme/theme";
+import { canCompleteFlight } from "../../services/domainPolicies";
+import { colors, sharedStyles, spacing } from "../../theme/theme";
 import type { FlightStatus } from "../../types/domain";
 
 export default function MissionsScreen() {
   const { width } = useWindowDimensions();
   const {
     missions,
+    availableMissions,
     flights,
+    loading,
+    downloadingMissionId,
+    error,
     selectedMissionId,
     setSelectedMissionId,
+    downloadMission,
+    removeMission,
     updateFlight,
   } = useFieldApp();
+  const downloadedIds = new Set(missions.map((mission) => mission.id));
+  const allMissions = [
+    ...missions,
+    ...availableMissions.filter((mission) => !downloadedIds.has(mission.id)),
+  ];
   const selected =
-    missions.find((mission) => mission.id === selectedMissionId) ?? missions[0];
+    allMissions.find((mission) => mission.id === selectedMissionId) ?? allMissions[0];
   const selectedFlights = flights.filter(
     (flight) => flight.missionId === selected?.id
   );
 
   const setFlightStatus = (id: string, status: FlightStatus) => {
-    updateFlight(id, {
+    void updateFlight(id, {
       status,
       startedAt:
-        status === "flying" ? new Date().toLocaleString() : undefined,
+        status === "in_progress" ? new Date().toISOString() : undefined,
       endedAt:
-        status === "completed" || status === "aborted" || status === "failed"
-          ? new Date().toLocaleString()
+        status === "completed" || status === "cancelled" || status === "failed"
+          ? new Date().toISOString()
           : undefined,
-    });
+    }).catch(() => undefined);
+  };
+
+  const confirmRemove = (id: string, code: string) => {
+    Alert.alert(
+      "Remove offline mission?",
+      `${code} will no longer be available without a connection. Pending field work must be synchronized first.`,
+      [
+        { style: "cancel", text: "Keep download" },
+        { onPress: () => void removeMission(id), style: "destructive", text: "Remove download" },
+      ],
+    );
+  };
+
+  const confirmFlightState = (id: string, code: string, status: "cancelled" | "failed") => {
+    Alert.alert(
+      status === "failed" ? "Mark flight as failed?" : "Cancel this flight?",
+      `${code} will be saved locally as ${status} and queued for synchronization.`,
+      [
+        { style: "cancel", text: "Go back" },
+        {
+          onPress: () => setFlightStatus(id, status),
+          style: "destructive",
+          text: status === "failed" ? "Mark failed" : "Cancel flight",
+        },
+      ],
+    );
   };
 
   return (
@@ -51,7 +90,16 @@ export default function MissionsScreen() {
       >
         {/* Mission list */}
         <View style={{ flex: 0.9, gap: spacing.sm }}>
-          {missions.map((mission) => (
+          {loading ? <Text style={{ color: colors.muted }}>Loading assigned missions…</Text> : null}
+          {error ? <Text style={{ color: colors.red }}>{error}</Text> : null}
+          {!loading && !allMissions.length ? (
+            <EmptyState
+              icon="navigate-outline"
+              message="Approved missions assigned to this account will appear here when you are online."
+              title="No assigned missions"
+            />
+          ) : null}
+          {allMissions.map((mission) => (
             <MissionCard
               key={mission.id}
               mission={mission}
@@ -116,6 +164,33 @@ export default function MissionsScreen() {
                     </Text>
                   </View>
                   <StatusBadge status={selected.status} />
+                </View>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.xs }}>
+                  {!downloadedIds.has(selected.id) ? (
+                    <PrimaryActionButton
+                      label="Download for Offline Use"
+                      icon="download-outline"
+                      loading={downloadingMissionId === selected.id}
+                      onPress={() => void downloadMission(selected.id)}
+                    />
+                  ) : (
+                    <>
+                      {selected.updateAvailable ? (
+                        <PrimaryActionButton
+                          label="Update Download"
+                          icon="refresh-outline"
+                          loading={downloadingMissionId === selected.id}
+                          onPress={() => void downloadMission(selected.id)}
+                        />
+                      ) : null}
+                      <PrimaryActionButton
+                        label="Remove Download"
+                        variant="secondary"
+                        icon="trash-outline"
+                        onPress={() => confirmRemove(selected.id, selected.code)}
+                      />
+                    </>
+                  )}
                 </View>
 
                 {/* Divider */}
@@ -191,9 +266,6 @@ export default function MissionsScreen() {
               </View>
 
               {selectedFlights.map((flight, index) => {
-                const flightStatusColor =
-                  statusPalette[flight.status]?.fg ?? colors.gray;
-
                 return (
                   <View
                     key={flight.id}
@@ -223,6 +295,10 @@ export default function MissionsScreen() {
                         </Text>
                         <Text style={{ color: colors.muted, fontSize: 13 }}>
                           {flight.drone} · {flight.plannedAltitude}m AGL
+                        </Text>
+                        <Text style={{ color: colors.muted, fontSize: 13 }}>{flight.objective}</Text>
+                        <Text style={{ color: colors.subtle, fontSize: 12 }}>
+                          Approval: {flight.reviewStatus.replaceAll("_", " ")} · revision {flight.revision}
                         </Text>
                       </View>
                       <StatusBadge status={flight.status} />
@@ -254,39 +330,43 @@ export default function MissionsScreen() {
                         gap: spacing.xs,
                       }}
                     >
-                      <PrimaryActionButton
-                        label="Start"
-                        icon="play-outline"
-                        onPress={() => setFlightStatus(flight.id, "flying")}
-                      />
+                      {flight.status === "downloaded" ? <Text style={{ color: colors.primary, alignSelf: "center" }}>A passed preflight checklist starts this flight automatically.</Text> : null}
                       <PrimaryActionButton
                         label="Complete"
                         variant="secondary"
                         icon="checkmark-outline"
+                        disabled={!canCompleteFlight(flight)}
                         onPress={() =>
                           setFlightStatus(flight.id, "completed")
                         }
                       />
                       <PrimaryActionButton
-                        label="Abort"
+                        label="Cancel"
                         variant="secondary"
                         icon="stop-outline"
+                        disabled={!["downloaded", "in_progress"].includes(flight.status)}
                         onPress={() =>
-                          setFlightStatus(flight.id, "aborted")
+                          confirmFlightState(flight.id, flight.code, "cancelled")
                         }
                       />
                       <PrimaryActionButton
                         label="Fail"
                         variant="danger"
                         icon="close-outline"
+                        disabled={!["downloaded", "in_progress"].includes(flight.status)}
                         onPress={() =>
-                          setFlightStatus(flight.id, "failed")
+                          confirmFlightState(flight.id, flight.code, "failed")
                         }
                       />
                     </View>
                   </View>
                 );
               })}
+              {!selectedFlights.length ? (
+                <Text style={{ color: colors.muted }}>
+                  {downloadedIds.has(selected.id) ? "No flight sessions are assigned." : "Download this mission to access flight sessions offline."}
+                </Text>
+              ) : null}
             </View>
           </View>
         ) : null}

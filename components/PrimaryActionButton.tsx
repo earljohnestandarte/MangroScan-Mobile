@@ -1,14 +1,17 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { Pressable, Text, View } from "react-native";
-import { colors, radius, shadows, spacing } from "../theme/theme";
+import { ActivityIndicator, Pressable, Text } from "react-native";
+import { colors, radius, shadows, spacing, touchTarget } from "../theme/theme";
 
 interface Props {
   label: string;
   onPress: () => void;
   variant?: "primary" | "secondary" | "danger";
   disabled?: boolean;
+  loading?: boolean;
   icon?: keyof typeof Ionicons.glyphMap;
+  accessibilityLabel?: string;
+  fullWidth?: boolean;
 }
 
 export function PrimaryActionButton({
@@ -16,7 +19,10 @@ export function PrimaryActionButton({
   onPress,
   variant = "primary",
   disabled,
+  loading = false,
   icon,
+  accessibilityLabel,
+  fullWidth,
 }: Props) {
   const isPrimary = variant === "primary";
   const isDanger = variant === "danger";
@@ -30,19 +36,21 @@ export function PrimaryActionButton({
   const textColor = isSecondary ? colors.ink : colors.white;
 
   const handlePress = () => {
-    if (!disabled) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (!disabled && !loading) {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       onPress();
     }
   };
 
   return (
     <Pressable
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityRole="button"
-      disabled={disabled}
+      accessibilityState={{ busy: loading, disabled: Boolean(disabled || loading) }}
+      disabled={disabled || loading}
       onPress={handlePress}
       style={({ pressed }) => ({
-        minHeight: 44,
+        minHeight: touchTarget.minimum,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
@@ -53,11 +61,14 @@ export function PrimaryActionButton({
         backgroundColor,
         borderWidth: isSecondary ? 1 : 0,
         borderColor: colors.line,
-        opacity: disabled ? 0.4 : pressed ? 0.85 : 1,
+        opacity: disabled || loading ? 0.58 : pressed ? 0.85 : 1,
+        width: fullWidth ? "100%" : undefined,
         ...(isPrimary ? shadows.sm : {}),
       })}
     >
-      {icon ? (
+      {loading ? (
+        <ActivityIndicator color={textColor} size="small" />
+      ) : icon ? (
         <Ionicons name={icon} size={16} color={textColor} />
       ) : null}
       <Text style={{ color: textColor, fontWeight: "600", fontSize: 14 }}>

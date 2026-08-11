@@ -48,6 +48,30 @@ export const colors = {
   darkGreen: "#0B3B2E",
   white: "#FFFFFF",
   overlay: "rgba(15, 31, 26, 0.5)",
+
+  /* Semantic cross-platform aliases */
+  appBackground: "#F4F7F5",
+  primarySurface: "#FFFFFF",
+  secondarySurface: "#EEF6F1",
+  mutedSurface: "#F7FAF8",
+  elevatedSurface: "#FFFFFF",
+  border: "#DDE5E0",
+  borderStrong: "#AFC3B7",
+  textPrimary: "#0F1F1A",
+  textSecondary: "#374840",
+  textMuted: "#64746E",
+  brandAccent: "#1B6B4A",
+  focusRing: "#2563EB",
+  disabledSurface: "#E8EEEA",
+  disabledText: "#7A8981",
+  success: "#16803C",
+  warning: "#B85F05",
+  error: "#C62929",
+  information: "#245FD2",
+  successBorder: "#A8DFB8",
+  warningBorder: "#E9CF75",
+  errorBorder: "#EBAEAE",
+  infoBorder: "#AAC8F6",
 };
 
 /* ──────────────────────────────────────────────
@@ -112,6 +136,7 @@ export const shadows = {
       shadowOffset: { width: 0, height: 2 },
     },
     android: { elevation: 1 },
+    web: { boxShadow: "0 2px 4px rgba(11, 59, 46, 0.04)" },
     default: {
       shadowColor: "#0B3B2E",
       shadowOpacity: 0.04,
@@ -127,6 +152,7 @@ export const shadows = {
       shadowOffset: { width: 0, height: 4 },
     },
     android: { elevation: 3 },
+    web: { boxShadow: "0 4px 12px rgba(11, 59, 46, 0.06)" },
     default: {
       shadowColor: "#0B3B2E",
       shadowOpacity: 0.06,
@@ -142,6 +168,7 @@ export const shadows = {
       shadowOffset: { width: 0, height: 8 },
     },
     android: { elevation: 6 },
+    web: { boxShadow: "0 8px 24px rgba(11, 59, 46, 0.1)" },
     default: {
       shadowColor: "#0B3B2E",
       shadowOpacity: 0.1,
@@ -162,11 +189,33 @@ export const iconSize = {
   xl: 28,
 };
 
+export const touchTarget = {
+  minimum: 44,
+  comfortable: 48,
+};
+
+export const motion = {
+  fast: 140,
+  normal: 200,
+};
+
 /* ──────────────────────────────────────────────
    Status Palette — Semantic Mapping
    ────────────────────────────────────────────── */
 
 export const statusPalette: Record<string, { bg: string; fg: string; dot: string }> = {
+  draft: { bg: colors.graySoft, fg: colors.gray, dot: colors.gray },
+  submitted: { bg: colors.blueSoft, fg: colors.blue, dot: colors.blue },
+  approved: { bg: colors.greenSoft, fg: colors.green, dot: colors.green },
+  pending_approval: { bg: colors.amberSoft, fg: colors.amber, dot: colors.amber },
+  changes_requested: { bg: colors.amberSoft, fg: colors.amber, dot: colors.amber },
+  available_for_download: { bg: colors.blueSoft, fg: colors.blue, dot: colors.blue },
+  downloaded: { bg: colors.greenSoft, fg: colors.green, dot: colors.green },
+  update_available: { bg: colors.purpleSoft, fg: colors.purple, dot: colors.purple },
+  upload_pending: { bg: colors.amberSoft, fg: colors.amber, dot: colors.amber },
+  uploading: { bg: colors.blueSoft, fg: colors.blue, dot: colors.blue },
+  uploaded: { bg: colors.greenSoft, fg: colors.green, dot: colors.green },
+  upload_failed: { bg: colors.redSoft, fg: colors.red, dot: colors.red },
   planned: { bg: colors.blueSoft, fg: colors.blue, dot: colors.blue },
   in_progress: { bg: colors.tealSoft, fg: colors.teal, dot: colors.teal },
   postponed: { bg: colors.amberSoft, fg: colors.amber, dot: colors.amber },

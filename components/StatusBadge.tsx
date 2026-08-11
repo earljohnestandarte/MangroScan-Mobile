@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import { colors, radius, spacing, statusPalette } from "../theme/theme";
+import { radius, spacing, statusPalette } from "../theme/theme";
 
 export function StatusBadge({ status }: { status: string }) {
   const palette = statusPalette[status] ?? statusPalette.pending;

@@ -67,8 +67,16 @@ export function UploadQueueItem({
               {upload.fileName}
             </Text>
             <Text style={{ color: colors.muted, fontSize: 12 }}>
-              {upload.dataType.replaceAll("_", " ")} · {upload.fileSize}
+              {upload.dataType.replaceAll("_", " ")} · {(upload.fileSizeBytes / 1024 / 1024).toFixed(1)} MB
             </Text>
+            {Number.isFinite(upload.captureLatitude) && Number.isFinite(upload.captureLongitude) ? (
+              <Text style={{ color: colors.muted, fontSize: 12 }}>
+                GPS {upload.captureLatitude!.toFixed(6)}, {upload.captureLongitude!.toFixed(6)}
+                {Number.isFinite(upload.captureAccuracyMeters)
+                  ? ` · ±${upload.captureAccuracyMeters!.toFixed(0)} m`
+                  : ""}
+              </Text>
+            ) : null}
           </View>
         </View>
         <StatusBadge status={upload.syncStatus} />
@@ -137,6 +145,14 @@ export function UploadQueueItem({
           </Text>
         </View>
       ) : null}
+      {upload.readinessBlockMessage ? (
+        <View style={{ backgroundColor: colors.surfaceAlt, borderRadius: radius.sm, padding: spacing.xs }}>
+          <Text style={{ color: colors.ink, fontWeight: "600", fontSize: 12 }}>
+            {upload.readinessBlockCode ?? "processing_blocked"}
+          </Text>
+          <Text style={{ color: colors.muted, fontSize: 12 }}>{upload.readinessBlockMessage}</Text>
+        </View>
+      ) : null}
 
       {/* Actions */}
       <View
@@ -148,6 +164,7 @@ export function UploadQueueItem({
         }}
       >
         <StatusBadge status={upload.qualityStatus} />
+        <StatusBadge status={upload.mediaState} />
         <Pressable
           onPress={onRemove}
           style={{

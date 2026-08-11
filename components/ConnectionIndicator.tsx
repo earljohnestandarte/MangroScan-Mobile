@@ -3,7 +3,7 @@ import { colors, radius, spacing } from "../theme/theme";
 import { useFieldApp } from "../state/FieldAppContext";
 
 export function ConnectionIndicator() {
-  const { online, outbox, settings } = useFieldApp();
+  const { online, outbox } = useFieldApp();
   const pending = outbox.filter((item) => item.syncStatus !== "synced").length;
   return (
     <View

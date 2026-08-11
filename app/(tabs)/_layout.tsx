@@ -9,7 +9,6 @@ const tabs = [
   { name: "checklists", title: "Checklists", icon: "checkbox" as const, iconOutline: "checkbox-outline" as const },
   { name: "uploads", title: "Uploads", icon: "cloud-upload" as const, iconOutline: "cloud-upload-outline" as const },
   { name: "sync", title: "Sync", icon: "sync" as const, iconOutline: "sync-outline" as const },
-  { name: "validation", title: "Validate", icon: "leaf" as const, iconOutline: "leaf-outline" as const },
   { name: "settings", title: "Settings", icon: "settings" as const, iconOutline: "settings-outline" as const },
 ];
 

@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import { Text, View } from "react-native";
 import { AppShell } from "../../components/AppShell";
 import { MetricCard } from "../../components/MetricCard";
@@ -6,180 +5,52 @@ import { PrimaryActionButton } from "../../components/PrimaryActionButton";
 import { ScreenHeader } from "../../components/ScreenHeader";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useFieldApp } from "../../state/FieldAppContext";
-import { colors, radius, sharedStyles, spacing } from "../../theme/theme";
+import { colors, sharedStyles, spacing } from "../../theme/theme";
 
 export default function SyncScreen() {
-  const { online, outbox, uploads, checklists, flights, validations, settings, syncNow, retryFailed } = useFieldApp();
-  const pending = outbox.filter((item) => item.syncStatus === "pending_sync").length;
+  const { online, outbox, settings, syncNow, retryFailed, error } = useFieldApp();
+  const pending = outbox.filter((item) => item.syncStatus === "pending").length;
   const failed = outbox.filter((item) => item.syncStatus === "failed").length;
   const conflicts = outbox.filter((item) => item.syncStatus === "conflict").length;
 
   return (
     <AppShell>
-      <ScreenHeader 
-        title="Sync Center" 
-        subtitle="Outbox queue manager for offline field records, metadata sync, and large media files." 
-      />
-
-      {/* Main Connection Status & Metrics */}
+      <ScreenHeader title="Sync Center" subtitle="A serialized, idempotent outbox for field records and resumable media." />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-        <MetricCard 
-          label="Connection" 
-          value={online ? "Online" : "Offline"} 
-          hint="Actions work offline and queue automatically" 
-          icon={online ? "wifi" : "wifi-outline"}
-          accentColor={online ? colors.green : colors.amber}
-        />
-        <MetricCard 
-          label="Pending Sync" 
-          value={pending} 
-          hint="Awaiting automated or manual trigger" 
-          icon="time-outline"
-          accentColor={colors.blue}
-        />
-        <MetricCard 
-          label="Failed Syncs" 
-          value={failed} 
-          hint="Failed items can be retried safely" 
-          icon="alert-circle-outline"
-          accentColor={colors.red}
-        />
-        <MetricCard 
-          label="Conflicts" 
-          value={conflicts} 
-          hint="Needs manual validation review" 
-          icon="git-compare-outline"
-          accentColor={colors.purple}
-        />
+        <MetricCard label="Connection" value={online ? "Online" : "Offline"} hint="Offline work remains queued" icon={online ? "wifi" : "wifi-outline"} accentColor={online ? colors.green : colors.amber} />
+        <MetricCard label="Pending" value={pending} hint="Waiting to sync" icon="time-outline" accentColor={colors.blue} />
+        <MetricCard label="Failed" value={failed} hint="Safe to retry" icon="alert-circle-outline" accentColor={colors.red} />
+        <MetricCard label="Conflicts" value={conflicts} hint="Server record changed" icon="git-compare-outline" accentColor={colors.purple} />
       </View>
-
-      {/* Sync Actions Card */}
       <View style={[sharedStyles.card, { gap: spacing.md }]}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}>
-          <Ionicons name="sync-circle-outline" size={20} color={colors.primary} />
-          <Text style={sharedStyles.sectionTitle}>Sync Actions</Text>
-        </View>
-        <Text style={{ color: colors.muted, fontSize: 14 }}>
-          Last synchronized: <Text style={{ fontWeight: "600", color: colors.ink }}>{settings.lastSyncAt ?? "Never"}</Text>
-        </Text>
+        <Text style={sharedStyles.sectionTitle}>Sync actions</Text>
+        <Text style={{ color: colors.muted }}>Last synchronized: {settings.lastSyncAt ?? "Never"}</Text>
+        {error || settings.lastSyncError ? <Text style={{ color: colors.red }}>{error || settings.lastSyncError}</Text> : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.xs }}>
-          <PrimaryActionButton 
-            label="Sync Now" 
-            icon="sync-outline" 
-            onPress={syncNow} 
+          <PrimaryActionButton
+            icon="sync-outline"
+            label={settings.syncInProgress ? "Syncing…" : "Sync Now"}
+            loading={settings.syncInProgress}
+            onPress={() => void syncNow()}
           />
-          <PrimaryActionButton 
-            label="Retry Failed" 
-            variant="secondary" 
-            icon="refresh-outline" 
-            onPress={retryFailed} 
-          />
+          <PrimaryActionButton label="Retry Failed" variant="secondary" icon="refresh-outline" onPress={() => void retryFailed()} />
         </View>
       </View>
-
-      {/* Outbox Categories Breakdown */}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-        <MetricCard 
-          label="Queued Uploads" 
-          value={uploads.filter((item) => item.syncStatus !== "synced").length} 
-          hint="Drone data captures" 
-          icon="cloud-upload-outline"
-          accentColor={colors.primary}
-        />
-        <MetricCard 
-          label="Checklist Records" 
-          value={checklists.filter((item) => item.syncStatus !== "synced").length} 
-          hint="Safety checks pending" 
-          icon="checkbox-outline"
-          accentColor={colors.primary}
-        />
-        <MetricCard 
-          label="Flight Updates" 
-          value={flights.filter((item) => item.syncStatus !== "synced").length} 
-          hint="Flight logs to sync" 
-          icon="airplane-outline"
-          accentColor={colors.primary}
-        />
-        <MetricCard 
-          label="Validation Drafts" 
-          value={validations.filter((item) => item.syncStatus !== "synced").length} 
-          hint="Ground-truth samples" 
-          icon="leaf-outline"
-          accentColor={colors.primary}
-        />
-      </View>
-
-      {/* Outbox Queue List */}
       <View style={[sharedStyles.card, { gap: spacing.md }]}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}>
-          <Ionicons name="list-circle-outline" size={20} color={colors.ink} />
-          <Text style={sharedStyles.sectionTitle}>Outbox Queue</Text>
-        </View>
-        
-        {outbox.length === 0 ? (
-          <Text style={{ color: colors.muted, textAlign: "center", paddingVertical: spacing.md }}>
-            All local field records synchronized. Outbox queue is empty.
-          </Text>
-        ) : (
-          outbox.map((item, index) => {
-            const isFailed = item.syncStatus === "failed";
-            const isConflict = item.syncStatus === "conflict";
-            
-            return (
-              <View 
-                key={item.localId} 
-                style={{ 
-                  borderTopWidth: index > 0 ? 1 : 0, 
-                  borderTopColor: colors.lineLight, 
-                  paddingTop: index > 0 ? spacing.md : 0, 
-                  gap: spacing.xs 
-                }}
-              >
-                <View style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.md, alignItems: "flex-start" }}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={{ color: colors.ink, fontWeight: "600", fontSize: 15 }}>
-                      {item.entityType.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())} · {item.operationType.toUpperCase()}
-                    </Text>
-                    <Text style={{ color: colors.muted, fontSize: 12 }}>
-                      Modified: {item.updatedAt} · Retry Count: {item.retryCount}
-                    </Text>
-                  </View>
-                  <StatusBadge status={item.syncStatus} />
-                </View>
-                
-                {item.errorMessage ? (
-                  <View style={{ 
-                    flexDirection: "row", 
-                    alignItems: "center", 
-                    gap: spacing.xs, 
-                    backgroundColor: colors.redSoft, 
-                    padding: spacing.xs, 
-                    borderRadius: radius.sm 
-                  }}>
-                    <Ionicons name="alert-circle" size={14} color={colors.red} />
-                    <Text style={{ color: colors.red, fontSize: 12, fontWeight: "500" }}>{item.errorMessage}</Text>
-                  </View>
-                ) : null}
-                
-                {isConflict ? (
-                  <View style={{ 
-                    flexDirection: "row", 
-                    alignItems: "center", 
-                    gap: spacing.xs, 
-                    backgroundColor: colors.purpleSoft, 
-                    padding: spacing.xs, 
-                    borderRadius: radius.sm 
-                  }}>
-                    <Ionicons name="git-compare" size={14} color={colors.purple} />
-                    <Text style={{ color: colors.purple, fontSize: 12, fontWeight: "500" }}>
-                      Conflict resolution required: local draft differs from remote server state.
-                    </Text>
-                  </View>
-                ) : null}
+        <Text style={sharedStyles.sectionTitle}>Outbox queue</Text>
+        {!outbox.length ? <Text style={{ color: colors.muted }}>The outbox is empty.</Text> : null}
+        {outbox.map((item, index) => (
+          <View key={item.id} style={{ gap: spacing.xs, borderTopWidth: index ? 1 : 0, borderTopColor: colors.lineLight, paddingTop: index ? spacing.sm : 0 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.sm }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.ink, fontWeight: "600" }}>{item.entityType.replaceAll("_", " ")} · {item.operation}</Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>Retries: {item.retryCount} · {item.updatedAt}</Text>
               </View>
-            );
-          })
-        )}
+              <StatusBadge status={item.syncStatus} />
+            </View>
+            {item.lastError ? <Text style={{ color: item.syncStatus === "conflict" ? colors.purple : colors.red }}>{item.lastError}</Text> : null}
+          </View>
+        ))}
       </View>
     </AppShell>
   );

@@ -1,15 +1,33 @@
 import { Ionicons } from "@expo/vector-icons";
+import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import { colors, radius, spacing } from "../theme/theme";
+import { PrimaryActionButton } from "./PrimaryActionButton";
 
 export function EmptyState({
   title,
   message,
   icon,
+  primaryAction,
+  secondaryAction,
+  footer,
 }: {
   title: string;
   message: string;
   icon?: keyof typeof Ionicons.glyphMap;
+  primaryAction?: {
+    label: string;
+    icon?: keyof typeof Ionicons.glyphMap;
+    onPress: () => void;
+    loading?: boolean;
+  };
+  secondaryAction?: {
+    label: string;
+    icon?: keyof typeof Ionicons.glyphMap;
+    onPress: () => void;
+    loading?: boolean;
+  };
+  footer?: ReactNode;
 }) {
   return (
     <View
@@ -59,6 +77,36 @@ export function EmptyState({
       >
         {message}
       </Text>
+      {primaryAction || secondaryAction ? (
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            gap: spacing.xs,
+            justifyContent: "center",
+            marginTop: spacing.xs,
+          }}
+        >
+          {primaryAction ? (
+            <PrimaryActionButton
+              icon={primaryAction.icon}
+              label={primaryAction.label}
+              loading={primaryAction.loading}
+              onPress={primaryAction.onPress}
+            />
+          ) : null}
+          {secondaryAction ? (
+            <PrimaryActionButton
+              icon={secondaryAction.icon}
+              label={secondaryAction.label}
+              loading={secondaryAction.loading}
+              onPress={secondaryAction.onPress}
+              variant="secondary"
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {footer ? <View style={{ marginTop: spacing.xs }}>{footer}</View> : null}
     </View>
   );
 }
