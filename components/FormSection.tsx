@@ -23,12 +23,18 @@ export function FieldInput({
   onChangeText,
   placeholder,
   multiline,
+  secureTextEntry,
+  autoCapitalize,
+  keyboardType,
 }: {
   label: string;
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
   multiline?: boolean;
+  secureTextEntry?: boolean;
+  autoCapitalize?: "none" | "sentences" | "words" | "characters";
+  keyboardType?: "default" | "email-address" | "numeric";
 }) {
   const [focused, setFocused] = useState(false);
 
@@ -40,6 +46,9 @@ export function FieldInput({
         onChangeText={onChangeText}
         placeholder={placeholder}
         multiline={multiline}
+        secureTextEntry={secureTextEntry}
+        autoCapitalize={autoCapitalize}
+        keyboardType={keyboardType}
         placeholderTextColor={colors.subtle}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}

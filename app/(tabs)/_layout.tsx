@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Tabs } from "expo-router";
-import { Platform } from "react-native";
+import { Redirect, Tabs } from "expo-router";
+import { ActivityIndicator, Platform, View } from "react-native";
+import { useFieldApp } from "../../state/FieldAppContext";
 import { colors, shadows, spacing } from "../../theme/theme";
 
 const tabs = [
@@ -14,6 +15,20 @@ const tabs = [
 ];
 
 export default function TabsLayout() {
+  const { isAuthenticated, authLoading } = useFieldApp();
+
+  if (authLoading) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator color={colors.primary} size="large" />
+      </View>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Redirect href="/login" />;
+  }
+
   return (
     <Tabs
       screenOptions={{
