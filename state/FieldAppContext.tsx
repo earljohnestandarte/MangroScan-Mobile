@@ -2,6 +2,7 @@ import * as Network from "expo-network";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { currentUser } from "../data/mockData";
 import * as authService from "../services/auth.service";
+import * as checklistsService from "../services/checklists.service";
 import * as missionsService from "../services/missions.service";
 import { clearFieldDrafts, loadJson, saveJson } from "../services/storage.service";
 import { syncOutbox } from "../services/sync.service";
@@ -234,9 +235,21 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
   const saveChecklist = useCallback(
     (record: ChecklistRecord) => {
       setChecklists((items) => [record, ...items.filter((item) => item.id !== record.id)]);
-      enqueue(makeOutbox("checklist", "create", record));
+      if (!online) {
+        enqueue(makeOutbox("checklist", "create", record));
+        return;
+      }
+      checklistsService
+        .submitChecklist(record)
+        .then(() => {
+          setChecklists((items) => items.map((item) => (item.id === record.id ? { ...item, syncStatus: "synced" } : item)));
+        })
+        .catch(() => {
+          setChecklists((items) => items.map((item) => (item.id === record.id ? { ...item, syncStatus: "failed" } : item)));
+          enqueue(makeOutbox("checklist", "create", record));
+        });
     },
-    [enqueue]
+    [enqueue, online]
   );
 
   const updateFlight = useCallback(
