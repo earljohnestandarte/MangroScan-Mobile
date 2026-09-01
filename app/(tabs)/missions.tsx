@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Text, View, Image, useWindowDimensions } from "react-native";
 import { AppShell } from "../../components/AppShell";
+import { EmptyState } from "../../components/EmptyState";
+import { LoadingState } from "../../components/LoadingState";
 import { MissionCard } from "../../components/MissionCard";
 import { PrimaryActionButton } from "../../components/PrimaryActionButton";
 import { ScreenHeader } from "../../components/ScreenHeader";
@@ -13,6 +15,8 @@ export default function MissionsScreen() {
   const { width } = useWindowDimensions();
   const {
     missions,
+    missionsLoading,
+    missionsError,
     flights,
     selectedMissionId,
     setSelectedMissionId,
@@ -51,14 +55,29 @@ export default function MissionsScreen() {
       >
         {/* Mission list */}
         <View style={{ flex: 0.9, gap: spacing.sm }}>
-          {missions.map((mission) => (
-            <MissionCard
-              key={mission.id}
-              mission={mission}
-              selected={mission.id === selected?.id}
-              onPress={() => setSelectedMissionId(mission.id)}
+          {missionsError ? (
+            <Text style={{ color: colors.amber, fontSize: 12 }}>
+              {missions.length > 0 ? `Showing cached data — ${missionsError}` : missionsError}
+            </Text>
+          ) : null}
+          {missionsLoading && missions.length === 0 ? (
+            <LoadingState label="Downloading your assigned missions..." />
+          ) : missions.length === 0 ? (
+            <EmptyState
+              icon="navigate-outline"
+              title="No missions downloaded"
+              message="You have no approved missions assigned yet, or none have synced to this device."
             />
-          ))}
+          ) : (
+            missions.map((mission) => (
+              <MissionCard
+                key={mission.id}
+                mission={mission}
+                selected={mission.id === selected?.id}
+                onPress={() => setSelectedMissionId(mission.id)}
+              />
+            ))
+          )}
         </View>
 
         {/* Mission detail */}
