@@ -16,11 +16,11 @@ export default function ValidationScreen() {
   const { missions, validations, addValidation, selectedMissionId } = useFieldApp();
   const selected = missions.find((mission) => mission.id === selectedMissionId) ?? missions[0];
   const [missionId, setMissionId] = useState(selected?.id ?? "");
-  const [plot, setPlot] = useState("A-03");
-  const [species, setSpecies] = useState("Rhizophora mucronata");
-  const [height, setHeight] = useState("7.8 m");
-  const [ageNotes, setAgeNotes] = useState("Estimated age range 9–13 years; field approximation only.");
-  const [health, setHealth] = useState("Healthy");
+  const [plot, setPlot] = useState("");
+  const [species, setSpecies] = useState("");
+  const [height, setHeight] = useState("");
+  const [ageNotes, setAgeNotes] = useState("");
+  const [health, setHealth] = useState("");
   const [gps, setGps] = useState(selected?.centerCoordinates ?? "");
   const [photoUri, setPhotoUri] = useState("");
   const [remarks, setRemarks] = useState("");
@@ -51,7 +51,7 @@ export default function ValidationScreen() {
       gpsLocation: gps,
       fieldPhotoUri: photoUri,
       remarks,
-      syncStatus: "pending_sync",
+      syncStatus: "local_only",
       createdAt: new Date().toLocaleString()
     });
     setRemarks("");
@@ -82,10 +82,10 @@ export default function ValidationScreen() {
         </View>
 
         <FieldInput label="Actual Species Identification" value={species} onChangeText={setSpecies} placeholder="e.g. Rhizophora mucronata" />
-        
-        <FieldInput label="Estimated Age / Approximation Notes" value={ageNotes} onChangeText={setAgeNotes} multiline placeholder="Record growth indicators..." />
-        
-        <FieldInput label="Health Status" value={health} onChangeText={setHealth} placeholder="e.g. Healthy crown, minor yellowing" />
+
+        <FieldInput label="Estimated Age / Approximation Notes" value={ageNotes} onChangeText={setAgeNotes} multiline placeholder="e.g. Estimated age range 9–13 years based on local growth model." />
+
+        <FieldInput label="Health Status" value={health} onChangeText={setHealth} placeholder="e.g. Healthy crown, minor leaf yellowing" />
         
         <View style={{ gap: spacing.xxs }}>
           <FieldInput label="Ground GPS Coordinates" value={gps} onChangeText={setGps} placeholder="Latitude, Longitude" />
