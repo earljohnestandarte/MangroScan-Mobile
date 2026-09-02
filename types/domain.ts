@@ -65,6 +65,7 @@ export interface FlightSession {
   missionId: string;
   code: string;
   drone: string;
+  droneId?: string;
   pilot: string;
   plannedAltitude: number;
   takeoffLocation: string;
@@ -103,6 +104,7 @@ export interface UploadRecord {
   missionId: string;
   flightSessionId: string;
   dataType: UploadDataType;
+  sensorId?: string;
   fileName: string;
   fileSize: string;
   mimeType: string;
