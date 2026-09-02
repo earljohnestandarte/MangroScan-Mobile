@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { AppShell } from "../../components/AppShell";
 import { FieldInput, FormSection } from "../../components/FormSection";
@@ -7,7 +7,7 @@ import { PrimaryActionButton } from "../../components/PrimaryActionButton";
 import { ScreenHeader } from "../../components/ScreenHeader";
 import { SegmentedChoice } from "../../components/SegmentedChoice";
 import { UploadQueueItem } from "../../components/UploadQueueItem";
-import { pickDroneFiles } from "../../services/uploads.service";
+import { isUploadTypeSupported, listDroneSensors, pickDroneFiles } from "../../services/uploads.service";
 import { useFieldApp } from "../../state/FieldAppContext";
 import { colors, radius, sharedStyles, spacing, getMatchingBorder } from "../../theme/theme";
 import type { QualityStatus, UploadDataType } from "../../types/domain";
@@ -23,6 +23,8 @@ const dataTypes: UploadDataType[] = [
   "field_photo",
   "supporting_document",
 ];
+
+const SENSOR_DATASET_TYPES: UploadDataType[] = ["lidar_point_cloud", "depth_map", "gps_log", "imu_log"];
 
 export default function UploadsScreen() {
   const {
@@ -43,9 +45,33 @@ export default function UploadsScreen() {
   const [qualityStatus, setQualityStatus] =
     useState<QualityStatus>("pending");
   const [notes, setNotes] = useState("");
-  const [manualFileName, setManualFileName] = useState(
-    "New Drone Dataset.zip"
-  );
+  const [sensors, setSensors] = useState<{ sensor_id: string; sensor_name: string }[]>([]);
+  const [sensorId, setSensorId] = useState("");
+
+  const selectedFlight = flights.find((flight) => flight.id === flightSessionId);
+  const needsSensor = SENSOR_DATASET_TYPES.includes(dataType);
+  const supported = isUploadTypeSupported(dataType);
+
+  useEffect(() => {
+    if (!needsSensor || !selectedFlight?.droneId) {
+      setSensors([]);
+      setSensorId("");
+      return;
+    }
+    let cancelled = false;
+    listDroneSensors(selectedFlight.droneId)
+      .then((result) => {
+        if (cancelled) return;
+        setSensors(result);
+        setSensorId(result[0]?.sensor_id ?? "");
+      })
+      .catch(() => {
+        if (!cancelled) setSensors([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsSensor, selectedFlight?.droneId]);
 
   const addPickedFiles = async () => {
     const result = await pickDroneFiles();
@@ -56,6 +82,7 @@ export default function UploadsScreen() {
         missionId,
         flightSessionId,
         dataType,
+        sensorId: needsSensor ? sensorId || undefined : undefined,
         fileName: asset.name,
         fileSize: asset.size
           ? `${(asset.size / 1024 / 1024).toFixed(1)} MB`
@@ -68,25 +95,6 @@ export default function UploadsScreen() {
         syncStatus: "pending_sync",
         createdAt: new Date().toLocaleString(),
       });
-    });
-  };
-
-  const simulateImport = () => {
-    addUpload({
-      id: `upl-local-${Date.now()}`,
-      missionId,
-      flightSessionId,
-      dataType,
-      fileName: manualFileName,
-      fileSize:
-        dataType === "lidar_point_cloud" ? "4.8 GB" : "512 MB",
-      mimeType: "prototype/local-file",
-      localUri: `file:///mangroscan/imports/${manualFileName.replaceAll(" ", "_")}`,
-      qualityStatus,
-      notes,
-      progress: 0,
-      syncStatus: "pending_sync",
-      createdAt: new Date().toLocaleString(),
     });
   };
 
@@ -136,11 +144,16 @@ export default function UploadsScreen() {
             { label: "Rejected", value: "rejected" },
           ]}
         />
-        <FieldInput
-          label="Prototype file name"
-          value={manualFileName}
-          onChangeText={setManualFileName}
-        />
+        {needsSensor ? (
+          <>
+            <Text style={sharedStyles.label}>Sensor</Text>
+            <SegmentedChoice
+              value={sensorId}
+              onChange={setSensorId}
+              options={sensors.map((sensor) => ({ label: sensor.sensor_name, value: sensor.sensor_id }))}
+            />
+          </>
+        ) : null}
         <FieldInput
           label="Notes"
           value={notes}
@@ -155,12 +168,7 @@ export default function UploadsScreen() {
             label="Pick Files"
             icon="folder-open-outline"
             onPress={addPickedFiles}
-          />
-          <PrimaryActionButton
-            label="Simulate Import"
-            variant="secondary"
-            icon="download-outline"
-            onPress={simulateImport}
+            disabled={needsSensor && !sensorId}
           />
         </View>
 
@@ -170,29 +178,30 @@ export default function UploadsScreen() {
             flexDirection: "row",
             alignItems: "center",
             gap: spacing.xs,
-            backgroundColor: colors.blueSoft,
+            backgroundColor: supported ? colors.blueSoft : colors.amberSoft,
             borderRadius: radius.md,
             borderWidth: 1,
-            borderColor: getMatchingBorder(colors.blueSoft),
+            borderColor: getMatchingBorder(supported ? colors.blueSoft : colors.amberSoft),
             padding: spacing.sm,
           }}
         >
           <Ionicons
             name="information-circle-outline"
             size={16}
-            color={colors.blue}
+            color={supported ? colors.blue : colors.amber}
           />
           <Text
             style={{
-              color: colors.blue,
+              color: supported ? colors.blue : colors.amber,
               fontSize: 13,
               fontWeight: "500",
               lineHeight: 18,
               flex: 1,
             }}
           >
-            Large-file uploads are queued and resume when Sync Center detects a
-            usable connection.
+            {supported
+              ? "Large-file uploads are queued and resume when Sync Center detects a usable connection."
+              : "This data type isn't supported by the backend yet — it will be stored on this device only."}
           </Text>
         </View>
       </FormSection>

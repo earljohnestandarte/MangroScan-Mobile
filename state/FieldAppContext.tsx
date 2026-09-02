@@ -7,6 +7,7 @@ import * as flightSessionsService from "../services/flightSessions.service";
 import * as missionsService from "../services/missions.service";
 import { clearFieldDrafts, loadJson, saveJson } from "../services/storage.service";
 import { syncOutbox } from "../services/sync.service";
+import * as uploadsService from "../services/uploads.service";
 import { friendlyErrorMessage } from "../src/api/errorMessages";
 import type { AppSettings, ChecklistRecord, FieldUser, FlightSession, Mission, SyncQueueItem, UploadRecord, ValidationRecord } from "../types/domain";
 
@@ -327,9 +328,26 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
   const addUpload = useCallback(
     (record: UploadRecord) => {
       setUploads((items) => [record, ...items]);
-      enqueue(makeOutbox("upload", "upload", record));
+
+      if (!uploadsService.isUploadTypeSupported(record.dataType)) {
+        setUploads((items) => items.map((item) => (item.id === record.id ? { ...item, syncStatus: "local_only" } : item)));
+        return;
+      }
+      if (!online) {
+        enqueue(makeOutbox("upload", "upload", record));
+        return;
+      }
+      uploadsService
+        .uploadRecord(record)
+        .then(() => {
+          setUploads((items) => items.map((item) => (item.id === record.id ? { ...item, syncStatus: "synced", progress: 100, errorMessage: undefined } : item)));
+        })
+        .catch((error) => {
+          setUploads((items) => items.map((item) => (item.id === record.id ? { ...item, syncStatus: "failed", errorMessage: friendlyErrorMessage(error) } : item)));
+          enqueue(makeOutbox("upload", "upload", record));
+        });
     },
-    [enqueue]
+    [enqueue, online]
   );
 
   const removeUpload = useCallback((id: string) => {
