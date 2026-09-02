@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Text, View } from "react-native";
 import { AppShell } from "../../components/AppShell";
+import { EmptyState } from "../../components/EmptyState";
 import { MetricCard } from "../../components/MetricCard";
 import { PrimaryActionButton } from "../../components/PrimaryActionButton";
 import { ScreenHeader } from "../../components/ScreenHeader";
@@ -117,9 +118,11 @@ export default function SyncScreen() {
         </View>
         
         {outbox.length === 0 ? (
-          <Text style={{ color: colors.muted, textAlign: "center", paddingVertical: spacing.md }}>
-            All local field records synchronized. Outbox queue is empty.
-          </Text>
+          <EmptyState
+            icon="checkmark-done-outline"
+            title="All caught up"
+            message="All local field records are synchronized. The outbox queue is empty."
+          />
         ) : (
           outbox.map((item, index) => {
             const isFailed = item.syncStatus === "failed";
