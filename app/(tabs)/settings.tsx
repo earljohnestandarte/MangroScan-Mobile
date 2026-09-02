@@ -8,7 +8,7 @@ import { useFieldApp } from "../../state/FieldAppContext";
 import { colors, radius, sharedStyles, spacing } from "../../theme/theme";
 
 export default function SettingsScreen() {
-  const { user, settings, online, outbox, clearDrafts } = useFieldApp();
+  const { user, settings, online, outbox, clearDrafts, logout } = useFieldApp();
   const pendingCount = outbox.filter((item) => item.syncStatus !== "synced").length;
 
   const getInitials = (name: string) => {
@@ -100,11 +100,11 @@ export default function SettingsScreen() {
           icon="trash-outline"
           onPress={clearDrafts} 
         />
-        <PrimaryActionButton 
-          label="Logout Session" 
-          variant="secondary" 
+        <PrimaryActionButton
+          label="Logout Session"
+          variant="secondary"
           icon="log-out-outline"
-          onPress={() => undefined} 
+          onPress={logout}
         />
       </View>
     </AppShell>

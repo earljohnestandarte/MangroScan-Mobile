@@ -1,9 +1,4 @@
-export type UserRole =
-  | "Drone Operator"
-  | "Field Validator"
-  | "Researcher / Project Leader"
-  | "Environmental Specialist"
-  | "Admin";
+export type UserRole = "System Administrator" | "Researcher" | "Environmental Specialist" | "Drone Operator";
 
 export type MissionStatus =
   | "planned"
