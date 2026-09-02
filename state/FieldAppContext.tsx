@@ -354,13 +354,10 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
     setUploads((items) => items.filter((item) => item.id !== id));
   }, []);
 
-  const addValidation = useCallback(
-    (record: ValidationRecord) => {
-      setValidations((items) => [record, ...items]);
-      enqueue(makeOutbox("validation_record", "create", record));
-    },
-    [enqueue]
-  );
+  const addValidation = useCallback((record: ValidationRecord) => {
+    // Ground-truth validation has no permitted endpoint for the Drone Operator role — stays local-only, never queued for sync.
+    setValidations((items) => [{ ...record, syncStatus: "local_only" }, ...items]);
+  }, []);
 
   const retryFailed = useCallback(() => {
     setOutbox((items) =>
@@ -372,14 +369,25 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const syncNow = useCallback(async () => {
-    setOutbox((items) => items.map((item) => (item.syncStatus === "synced" ? item : { ...item, syncStatus: "syncing" })));
+    setOutbox((items) => items.map((item) => (item.syncStatus === "synced" || item.syncStatus === "local_only" ? item : { ...item, syncStatus: "syncing" })));
     const synced = await syncOutbox(outbox, online);
     setOutbox(synced);
-    const syncedIds = new Set(synced.filter((item) => item.syncStatus === "synced").map((item) => {
-      const payload = item.entityPayload as { id?: string };
-      return payload.id;
-    }));
-    setUploads((items) => items.map((item) => (syncedIds.has(item.id) ? { ...item, syncStatus: "synced", progress: 100 } : item)));
+
+    const syncedIdsByType: Record<string, Set<string>> = { checklist: new Set(), flight_session: new Set(), upload: new Set() };
+    for (const item of synced) {
+      if (item.syncStatus !== "synced") continue;
+      const id = (item.entityPayload as { id?: string })?.id;
+      if (id && syncedIdsByType[item.entityType]) syncedIdsByType[item.entityType].add(id);
+    }
+    if (syncedIdsByType.checklist.size) {
+      setChecklists((items) => items.map((item) => (syncedIdsByType.checklist.has(item.id) ? { ...item, syncStatus: "synced" } : item)));
+    }
+    if (syncedIdsByType.flight_session.size) {
+      setFlights((items) => items.map((item) => (syncedIdsByType.flight_session.has(item.id) ? { ...item, syncStatus: "synced" } : item)));
+    }
+    if (syncedIdsByType.upload.size) {
+      setUploads((items) => items.map((item) => (syncedIdsByType.upload.has(item.id) ? { ...item, syncStatus: "synced", progress: 100 } : item)));
+    }
     setSettings((value) => ({ ...value, lastSyncAt: new Date().toLocaleString() }));
   }, [online, outbox]);
 
