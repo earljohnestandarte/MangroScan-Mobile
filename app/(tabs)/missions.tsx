@@ -9,7 +9,6 @@ import { ScreenHeader } from "../../components/ScreenHeader";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useFieldApp } from "../../state/FieldAppContext";
 import { colors, radius, sharedStyles, spacing, statusPalette } from "../../theme/theme";
-import type { FlightStatus } from "../../types/domain";
 
 export default function MissionsScreen() {
   const { width } = useWindowDimensions();
@@ -20,7 +19,9 @@ export default function MissionsScreen() {
     flights,
     selectedMissionId,
     setSelectedMissionId,
-    updateFlight,
+    startFlight,
+    completeFlight,
+    failFlight,
   } = useFieldApp();
   const selected =
     missions.find((mission) => mission.id === selectedMissionId) ?? missions[0];
@@ -28,16 +29,9 @@ export default function MissionsScreen() {
     (flight) => flight.missionId === selected?.id
   );
 
-  const setFlightStatus = (id: string, status: FlightStatus) => {
-    updateFlight(id, {
-      status,
-      startedAt:
-        status === "flying" ? new Date().toLocaleString() : undefined,
-      endedAt:
-        status === "completed" || status === "aborted" || status === "failed"
-          ? new Date().toLocaleString()
-          : undefined,
-    });
+  const handleAbortOrFail = (id: string, status: "aborted" | "failed") => {
+    const reason = status === "aborted" ? "Aborted by pilot from the mobile app." : "Marked failed by pilot from the mobile app.";
+    failFlight(id, status, reason).catch(() => undefined);
   };
 
   return (
@@ -276,31 +270,25 @@ export default function MissionsScreen() {
                       <PrimaryActionButton
                         label="Start"
                         icon="play-outline"
-                        onPress={() => setFlightStatus(flight.id, "flying")}
+                        onPress={() => startFlight(flight.id).catch(() => undefined)}
                       />
                       <PrimaryActionButton
                         label="Complete"
                         variant="secondary"
                         icon="checkmark-outline"
-                        onPress={() =>
-                          setFlightStatus(flight.id, "completed")
-                        }
+                        onPress={() => completeFlight(flight.id).catch(() => undefined)}
                       />
                       <PrimaryActionButton
                         label="Abort"
                         variant="secondary"
                         icon="stop-outline"
-                        onPress={() =>
-                          setFlightStatus(flight.id, "aborted")
-                        }
+                        onPress={() => handleAbortOrFail(flight.id, "aborted")}
                       />
                       <PrimaryActionButton
                         label="Fail"
                         variant="danger"
                         icon="close-outline"
-                        onPress={() =>
-                          setFlightStatus(flight.id, "failed")
-                        }
+                        onPress={() => handleAbortOrFail(flight.id, "failed")}
                       />
                     </View>
                   </View>

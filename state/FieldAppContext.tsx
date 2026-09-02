@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { currentUser } from "../data/mockData";
 import * as authService from "../services/auth.service";
 import * as checklistsService from "../services/checklists.service";
+import * as flightSessionsService from "../services/flightSessions.service";
 import * as missionsService from "../services/missions.service";
 import { clearFieldDrafts, loadJson, saveJson } from "../services/storage.service";
 import { syncOutbox } from "../services/sync.service";
@@ -30,6 +31,9 @@ interface FieldAppState {
   setSelectedMissionId: (id: string) => void;
   saveChecklist: (record: ChecklistRecord) => void;
   updateFlight: (id: string, patch: Partial<FlightSession>) => void;
+  startFlight: (id: string) => Promise<void>;
+  completeFlight: (id: string) => Promise<void>;
+  failFlight: (id: string, status: "aborted" | "failed", reason: string) => Promise<void>;
   addUpload: (record: UploadRecord) => void;
   removeUpload: (id: string) => void;
   addValidation: (record: ValidationRecord) => void;
@@ -260,6 +264,66 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
     [enqueue]
   );
 
+  const startFlight = useCallback(
+    async (id: string) => {
+      const startedAtIso = now();
+      setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, status: "flying", startedAt: new Date().toLocaleString() } : flight)));
+      if (!online) {
+        enqueue(makeOutbox("flight_session", "update", { id, action: "start", startedAt: startedAtIso }));
+        return;
+      }
+      try {
+        await flightSessionsService.startFlight(id, startedAtIso);
+        setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, syncStatus: "synced" } : flight)));
+      } catch (error) {
+        setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, syncStatus: "failed" } : flight)));
+        enqueue(makeOutbox("flight_session", "update", { id, action: "start", startedAt: startedAtIso }));
+        throw error;
+      }
+    },
+    [enqueue, online]
+  );
+
+  const completeFlight = useCallback(
+    async (id: string) => {
+      const endedAtIso = now();
+      setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, status: "completed", endedAt: new Date().toLocaleString() } : flight)));
+      if (!online) {
+        enqueue(makeOutbox("flight_session", "update", { id, action: "complete", endedAt: endedAtIso }));
+        return;
+      }
+      try {
+        await flightSessionsService.completeFlight(id, endedAtIso);
+        setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, syncStatus: "synced" } : flight)));
+      } catch (error) {
+        setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, syncStatus: "failed" } : flight)));
+        enqueue(makeOutbox("flight_session", "update", { id, action: "complete", endedAt: endedAtIso }));
+        throw error;
+      }
+    },
+    [enqueue, online]
+  );
+
+  const failFlight = useCallback(
+    async (id: string, status: "aborted" | "failed", reason: string) => {
+      const endedAtIso = now();
+      setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, status, endedAt: new Date().toLocaleString() } : flight)));
+      if (!online) {
+        enqueue(makeOutbox("flight_session", "update", { id, action: "fail", status, reason, endedAt: endedAtIso }));
+        return;
+      }
+      try {
+        await flightSessionsService.failFlight(id, status, reason, endedAtIso);
+        setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, syncStatus: "synced" } : flight)));
+      } catch (error) {
+        setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, syncStatus: "failed" } : flight)));
+        enqueue(makeOutbox("flight_session", "update", { id, action: "fail", status, reason, endedAt: endedAtIso }));
+        throw error;
+      }
+    },
+    [enqueue, online]
+  );
+
   const addUpload = useCallback(
     (record: UploadRecord) => {
       setUploads((items) => [record, ...items]);
@@ -338,6 +402,9 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
       setSelectedMissionId,
       saveChecklist,
       updateFlight,
+      startFlight,
+      completeFlight,
+      failFlight,
       addUpload,
       removeUpload,
       addValidation,
@@ -365,6 +432,9 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
       selectedMissionId,
       saveChecklist,
       updateFlight,
+      startFlight,
+      completeFlight,
+      failFlight,
       addUpload,
       removeUpload,
       addValidation,
