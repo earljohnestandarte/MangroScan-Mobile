@@ -1,7 +1,8 @@
 import * as Network from "expo-network";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { checklistSeed, currentUser, flightSessionsSeed, missionsSeed, settingsSeed, syncQueueSeed, uploadSeed, validationSeed } from "../data/mockData";
+import { currentUser } from "../data/mockData";
 import * as authService from "../services/auth.service";
+import * as missionsService from "../services/missions.service";
 import { clearFieldDrafts, loadJson, saveJson } from "../services/storage.service";
 import { syncOutbox } from "../services/sync.service";
 import { friendlyErrorMessage } from "../src/api/errorMessages";
@@ -16,6 +17,8 @@ interface FieldAppState {
   logout: () => Promise<void>;
   online: boolean;
   missions: Mission[];
+  missionsLoading: boolean;
+  missionsError?: string;
   flights: FlightSession[];
   checklists: ChecklistRecord[];
   uploads: UploadRecord[];
@@ -47,6 +50,18 @@ const keys = {
   settings: "settings"
 };
 
+const emptyMissions: Mission[] = [];
+const emptyFlights: FlightSession[] = [];
+const emptyChecklists: ChecklistRecord[] = [];
+const emptyUploads: UploadRecord[] = [];
+const emptyValidations: ValidationRecord[] = [];
+const emptyOutbox: SyncQueueItem[] = [];
+const defaultSettings: AppSettings = {
+  appMode: "api",
+  autoSync: true,
+  storageUsageLabel: "0 MB local field cache"
+};
+
 const now = () => new Date().toISOString();
 
 function makeOutbox(entityType: SyncQueueItem["entityType"], operationType: SyncQueueItem["operationType"], entityPayload: unknown): SyncQueueItem {
@@ -70,14 +85,31 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | undefined>(undefined);
 
   const [online, setOnline] = useState(true);
-  const [missions, setMissions] = useState<Mission[]>(missionsSeed);
-  const [flights, setFlights] = useState<FlightSession[]>(flightSessionsSeed);
-  const [checklists, setChecklists] = useState<ChecklistRecord[]>(checklistSeed);
-  const [uploads, setUploads] = useState<UploadRecord[]>(uploadSeed);
-  const [validations, setValidations] = useState<ValidationRecord[]>(validationSeed);
-  const [outbox, setOutbox] = useState<SyncQueueItem[]>(syncQueueSeed);
-  const [settings, setSettings] = useState<AppSettings>(settingsSeed);
-  const [selectedMissionId, setSelectedMissionId] = useState(missionsSeed[0]?.id ?? "");
+  const [missions, setMissions] = useState<Mission[]>(emptyMissions);
+  const [missionsLoading, setMissionsLoading] = useState(false);
+  const [missionsError, setMissionsError] = useState<string | undefined>(undefined);
+  const [flights, setFlights] = useState<FlightSession[]>(emptyFlights);
+  const [checklists, setChecklists] = useState<ChecklistRecord[]>(emptyChecklists);
+  const [uploads, setUploads] = useState<UploadRecord[]>(emptyUploads);
+  const [validations, setValidations] = useState<ValidationRecord[]>(emptyValidations);
+  const [outbox, setOutbox] = useState<SyncQueueItem[]>(emptyOutbox);
+  const [settings, setSettings] = useState<AppSettings>(defaultSettings);
+  const [selectedMissionId, setSelectedMissionId] = useState("");
+
+  const downloadFieldWorkFor = useCallback(async (forUser: FieldUser) => {
+    setMissionsLoading(true);
+    setMissionsError(undefined);
+    try {
+      const result = await missionsService.downloadFieldWork(forUser);
+      setMissions(result.missions);
+      setFlights(result.flights);
+      setSelectedMissionId((current) => current || result.missions[0]?.id || "");
+    } catch (error) {
+      setMissionsError(friendlyErrorMessage(error));
+    } finally {
+      setMissionsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -89,36 +121,39 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setIsAuthenticated(true);
+      let resolvedUser = currentUser;
       try {
-        const freshUser = await authService.fetchCurrentUser();
+        resolvedUser = await authService.fetchCurrentUser();
         if (!mounted) return;
-        setUser(freshUser);
-        saveJson(keys.user, freshUser);
+        setUser(resolvedUser);
+        saveJson(keys.user, resolvedUser);
       } catch {
-        const cachedUser = await loadJson(keys.user, currentUser);
-        if (mounted) setUser(cachedUser);
+        resolvedUser = await loadJson(keys.user, currentUser);
+        if (!mounted) return;
+        setUser(resolvedUser);
       } finally {
         if (mounted) setAuthLoading(false);
       }
+      if (mounted) downloadFieldWorkFor(resolvedUser);
     }
     restore();
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [downloadFieldWorkFor]);
 
   useEffect(() => {
     let mounted = true;
     async function hydrate() {
       const [storedMissions, storedFlights, storedChecklists, storedUploads, storedValidations, storedOutbox, storedSettings] =
         await Promise.all([
-          loadJson(keys.missions, missionsSeed),
-          loadJson(keys.flights, flightSessionsSeed),
-          loadJson(keys.checklists, checklistSeed),
-          loadJson(keys.uploads, uploadSeed),
-          loadJson(keys.validations, validationSeed),
-          loadJson(keys.outbox, syncQueueSeed),
-          loadJson(keys.settings, settingsSeed)
+          loadJson(keys.missions, emptyMissions),
+          loadJson(keys.flights, emptyFlights),
+          loadJson(keys.checklists, emptyChecklists),
+          loadJson(keys.uploads, emptyUploads),
+          loadJson(keys.validations, emptyValidations),
+          loadJson(keys.outbox, emptyOutbox),
+          loadJson(keys.settings, defaultSettings)
         ]);
       if (!mounted) return;
       setMissions(storedMissions);
@@ -128,7 +163,7 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
       setValidations(storedValidations);
       setOutbox(storedOutbox);
       setSettings(storedSettings);
-      setSelectedMissionId(storedMissions[0]?.id ?? "");
+      setSelectedMissionId((current) => current || storedMissions[0]?.id || "");
     }
     hydrate();
     return () => {
@@ -167,18 +202,22 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
     saveJson(keys.settings, settings);
   }, [settings]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    setAuthError(undefined);
-    try {
-      const result = await authService.login(email, password);
-      setUser(result.user);
-      saveJson(keys.user, result.user);
-      setIsAuthenticated(true);
-    } catch (error) {
-      setAuthError(friendlyErrorMessage(error));
-      throw error;
-    }
-  }, []);
+  const login = useCallback(
+    async (email: string, password: string) => {
+      setAuthError(undefined);
+      try {
+        const result = await authService.login(email, password);
+        setUser(result.user);
+        saveJson(keys.user, result.user);
+        setIsAuthenticated(true);
+        downloadFieldWorkFor(result.user);
+      } catch (error) {
+        setAuthError(friendlyErrorMessage(error));
+        throw error;
+      }
+    },
+    [downloadFieldWorkFor]
+  );
 
   const logout = useCallback(async () => {
     try {
@@ -251,14 +290,18 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
 
   const clearDrafts = useCallback(async () => {
     await clearFieldDrafts();
-    setMissions(missionsSeed);
-    setFlights(flightSessionsSeed);
-    setChecklists(checklistSeed);
-    setUploads(uploadSeed);
-    setValidations(validationSeed);
-    setOutbox(syncQueueSeed);
-    setSettings(settingsSeed);
-  }, []);
+    setChecklists(emptyChecklists);
+    setUploads(emptyUploads);
+    setValidations(emptyValidations);
+    setOutbox(emptyOutbox);
+    setSettings(defaultSettings);
+    if (isAuthenticated) {
+      downloadFieldWorkFor(user);
+    } else {
+      setMissions(emptyMissions);
+      setFlights(emptyFlights);
+    }
+  }, [isAuthenticated, user, downloadFieldWorkFor]);
 
   const value = useMemo<FieldAppState>(
     () => ({
@@ -270,6 +313,8 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
       logout,
       online,
       missions,
+      missionsLoading,
+      missionsError,
       flights,
       checklists,
       uploads,
@@ -296,6 +341,8 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
       logout,
       online,
       missions,
+      missionsLoading,
+      missionsError,
       flights,
       checklists,
       uploads,
