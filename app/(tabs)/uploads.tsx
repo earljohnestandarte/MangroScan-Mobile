@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { AppShell } from "../../components/AppShell";
+import { EmptyState } from "../../components/EmptyState";
 import { FieldInput, FormSection } from "../../components/FormSection";
 import { PrimaryActionButton } from "../../components/PrimaryActionButton";
 import { ScreenHeader } from "../../components/ScreenHeader";
@@ -240,13 +241,21 @@ export default function UploadsScreen() {
             </Text>
           </View>
         </View>
-        {uploads.map((upload) => (
-          <UploadQueueItem
-            key={upload.id}
-            upload={upload}
-            onRemove={() => removeUpload(upload.id)}
+        {uploads.length === 0 ? (
+          <EmptyState
+            icon="cloud-upload-outline"
+            title="No recorded data yet"
+            message="Pick files captured during a flight to queue them for upload."
           />
-        ))}
+        ) : (
+          uploads.map((upload) => (
+            <UploadQueueItem
+              key={upload.id}
+              upload={upload}
+              onRemove={() => removeUpload(upload.id)}
+            />
+          ))
+        )}
       </View>
     </AppShell>
   );
