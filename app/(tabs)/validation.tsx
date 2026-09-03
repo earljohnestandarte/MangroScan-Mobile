@@ -202,7 +202,7 @@ export default function ValidationScreen() {
 
               {record.remarks ? (
                 <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 18, fontStyle: "italic" }}>
-                  "{record.remarks}"
+                  {`“${record.remarks}”`}
                 </Text>
               ) : null}
 

@@ -9,9 +9,11 @@ import { ScreenHeader } from "../../components/ScreenHeader";
 import { SegmentedChoice } from "../../components/SegmentedChoice";
 import { UploadQueueItem } from "../../components/UploadQueueItem";
 import { isUploadTypeSupported, listDroneSensors, pickDroneFiles } from "../../services/uploads.service";
+import { AiProcessingError, processMedia, retryMedia } from "../../services/aiProcessing.service";
+import type { AiCapability } from "../../src/api/endpoints/processingJobs";
 import { useFieldApp } from "../../state/FieldAppContext";
 import { colors, radius, sharedStyles, spacing, getMatchingBorder } from "../../theme/theme";
-import type { QualityStatus, UploadDataType } from "../../types/domain";
+import type { QualityStatus, UploadDataType, UploadRecord } from "../../types/domain";
 
 const dataTypes: UploadDataType[] = [
   "rgb_image",
@@ -35,6 +37,7 @@ export default function UploadsScreen() {
     addUpload,
     removeUpload,
     selectedMissionId,
+    user,
   } = useFieldApp();
   const [missionId, setMissionId] = useState(selectedMissionId);
   const [flightSessionId, setFlightSessionId] = useState(
@@ -48,6 +51,8 @@ export default function UploadsScreen() {
   const [notes, setNotes] = useState("");
   const [sensors, setSensors] = useState<{ sensor_id: string; sensor_name: string }[]>([]);
   const [sensorId, setSensorId] = useState("");
+  const [processing, setProcessing] = useState<Record<string, string>>({});
+  const [processingJobs, setProcessingJobs] = useState<Record<string, string>>({});
 
   const selectedFlight = flights.find((flight) => flight.id === flightSessionId);
   const needsSensor = SENSOR_DATASET_TYPES.includes(dataType);
@@ -251,8 +256,21 @@ export default function UploadsScreen() {
           uploads.map((upload) => (
             <UploadQueueItem
               key={upload.id}
-              upload={upload}
+              upload={{ ...upload, processingStatus: processing[upload.id] as UploadRecord["processingStatus"] ?? upload.processingStatus, processingError: processing[upload.id]?.startsWith("failed:") ? processing[upload.id].slice(7) : upload.processingError }}
               onRemove={() => removeUpload(upload.id)}
+              onProcess={user.role === "Researcher" && upload.mediaAssetId && ["rgb_image", "field_photo", "video"].includes(upload.dataType) && !["queued", "running"].includes(processing[upload.id] ?? "") ? () => {
+                const capability: AiCapability = upload.dataType === "video" ? "detection.video" : "detection.image";
+                setProcessing((current) => ({ ...current, [upload.id]: "queued" }));
+                const existingJobId = processingJobs[upload.id];
+                const request = existingJobId && processing[upload.id]?.startsWith("failed:")
+                  ? retryMedia(existingJobId, (status) => setProcessing((current) => ({ ...current, [upload.id]: status })))
+                  : processMedia({ missionId: upload.missionId, flightSessionId: upload.flightSessionId, mediaId: upload.mediaAssetId!, capability }, (status) => setProcessing((current) => ({ ...current, [upload.id]: status })));
+                void request.then((detail) => setProcessingJobs((current) => ({ ...current, [upload.id]: detail.job.processing_job_id })))
+                  .catch((error: unknown) => {
+                    if (error instanceof AiProcessingError) setProcessingJobs((current) => ({ ...current, [upload.id]: error.jobId }));
+                    setProcessing((current) => ({ ...current, [upload.id]: `failed: ${error instanceof Error ? error.message : "AI processing failed."}` }));
+                  });
+              } : undefined}
             />
           ))
         )}

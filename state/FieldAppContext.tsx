@@ -339,8 +339,8 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
       }
       uploadsService
         .uploadRecord(record)
-        .then(() => {
-          setUploads((items) => items.map((item) => (item.id === record.id ? { ...item, syncStatus: "synced", progress: 100, errorMessage: undefined } : item)));
+        .then((mediaAssetId) => {
+          setUploads((items) => items.map((item) => (item.id === record.id ? { ...item, mediaAssetId, syncStatus: "synced", progress: 100, errorMessage: undefined } : item)));
         })
         .catch((error) => {
           setUploads((items) => items.map((item) => (item.id === record.id ? { ...item, syncStatus: "failed", errorMessage: friendlyErrorMessage(error) } : item)));

@@ -68,6 +68,10 @@ Mapping from the local `UploadDataType`:
 
 The "Simulate Import" button (a demo action that fabricated an `UploadRecord` pointing at a file that never existed on disk) was removed — it can never succeed against a real upload endpoint.
 
+## AI processing
+
+After an image or video upload is finalized online, the Uploads screen exposes **Analyze**. It creates a Laravel `JOB-02` request with an idempotency key, maps image/video detection to the corresponding job type, and polls `JOB-03` until the server reports `completed` or `failed`. The mobile client never calls FastAPI and never receives an AI credential. Detection is the default mobile capability; classification and full-pipeline processing remain available from the web research workflow.
+
 ## Offline queue and retry
 
 `state/FieldAppContext.tsx` keeps the same `SyncQueueItem` outbox design as before. Every mutating action (checklist submit, flight start/complete/fail, upload) now:
