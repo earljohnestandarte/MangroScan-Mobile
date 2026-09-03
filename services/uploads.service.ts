@@ -31,7 +31,7 @@ function fileFormatFromName(fileName: string): string {
   return extension ? extension.toUpperCase() : "BIN";
 }
 
-async function uploadMedia(record: UploadRecord): Promise<void> {
+async function uploadMedia(record: UploadRecord): Promise<string> {
   const idempotencyKey = `upload-${record.id}`;
   const fileType: "image" | "video" = record.dataType === "video" ? "video" : "image";
   const fileSizeBytes = getLocalFileSize(record.localUri);
@@ -48,7 +48,8 @@ async function uploadMedia(record: UploadRecord): Promise<void> {
   );
 
   await putFileToUploadUrl(record.localUri, initiated.upload_url, record.mimeType);
-  await mediaApi.completeMediaUpload(initiated.upload_id, idempotencyKey);
+  const completed = await mediaApi.completeMediaUpload(initiated.upload_id, idempotencyKey);
+  return completed.media_asset_id;
 }
 
 async function uploadSensorDataset(record: UploadRecord): Promise<void> {
@@ -74,8 +75,8 @@ async function uploadSensorDataset(record: UploadRecord): Promise<void> {
   await sensorDatasetsApi.completeSensorDatasetUpload(initiated.upload_id, idempotencyKey);
 }
 
-export async function uploadRecord(record: UploadRecord): Promise<void> {
+export async function uploadRecord(record: UploadRecord): Promise<string | undefined> {
   if (MEDIA_TYPES.includes(record.dataType)) return uploadMedia(record);
-  if (SENSOR_DATASET_TYPES.includes(record.dataType)) return uploadSensorDataset(record);
+  if (SENSOR_DATASET_TYPES.includes(record.dataType)) { await uploadSensorDataset(record); return undefined; }
   throw new Error("This data type isn't supported by the backend yet — kept as a local-only record.");
 }

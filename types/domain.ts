@@ -115,6 +115,9 @@ export interface UploadRecord {
   syncStatus: SyncStatus;
   errorMessage?: string;
   createdAt: string;
+  mediaAssetId?: string;
+  processingStatus?: "idle" | "queued" | "running" | "completed" | "failed";
+  processingError?: string;
 }
 
 export interface ValidationRecord {

@@ -19,9 +19,11 @@ const dataTypeIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
 export function UploadQueueItem({
   upload,
   onRemove,
+  onProcess,
 }: {
   upload: UploadRecord;
   onRemove: () => void;
+  onProcess?: () => void;
 }) {
   const icon = dataTypeIcons[upload.dataType] ?? "document-outline";
   const isFailed = upload.syncStatus === "failed";
@@ -72,6 +74,7 @@ export function UploadQueueItem({
           </View>
         </View>
         <StatusBadge status={upload.syncStatus} />
+        {upload.processingStatus && upload.processingStatus !== "idle" && <StatusBadge status={`ai_${upload.processingStatus}`} />}
       </View>
 
       {/* Progress bar */}
@@ -137,6 +140,7 @@ export function UploadQueueItem({
           </Text>
         </View>
       ) : null}
+      {upload.processingError ? <Text style={{ color: colors.red, fontSize: 12 }}>{upload.processingError}</Text> : null}
 
       {/* Actions */}
       <View
@@ -148,6 +152,10 @@ export function UploadQueueItem({
         }}
       >
         <StatusBadge status={upload.qualityStatus} />
+        {onProcess && <Pressable onPress={onProcess} style={{ flexDirection: "row", alignItems: "center", gap: spacing.xxs, paddingVertical: spacing.xxs }}>
+          <Ionicons name="sparkles-outline" size={14} color={colors.primary} />
+          <Text style={{ color: colors.primary, fontWeight: "600", fontSize: 13 }}>Analyze</Text>
+        </Pressable>}
         <Pressable
           onPress={onRemove}
           style={{
