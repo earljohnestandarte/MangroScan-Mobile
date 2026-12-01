@@ -9,6 +9,7 @@ import { MissionCard } from "../../components/MissionCard";
 import { PrimaryActionButton } from "../../components/PrimaryActionButton";
 import { ScreenHeader } from "../../components/ScreenHeader";
 import { StatusBadge } from "../../components/StatusBadge";
+import { getFlightLifecycle } from "../../src/utils/flightLifecycle";
 import { useFieldApp } from "../../state/FieldAppContext";
 import { colors, radius, sharedStyles, spacing, shadows } from "../../theme/theme";
 
@@ -232,14 +233,24 @@ export default function DashboardScreen() {
               message="You have no approved missions assigned yet, or none have synced to this device."
             />
           ) : (
-            missions.map((mission) => (
-              <MissionCard
-                key={mission.id}
-                mission={mission}
-                selected={mission.id === selectedMissionId}
-                onPress={() => setSelectedMissionId(mission.id)}
-              />
-            ))
+            missions.map((mission) => {
+              const missionFlights = flights.filter((f) => f.missionId === mission.id);
+              let stageBadge: string | undefined;
+              if (missionFlights.length > 0) {
+                const lifecycles = missionFlights.map((f) => getFlightLifecycle(f, checklists));
+                const active = lifecycles.find((l) => l.stage < 5) ?? lifecycles[lifecycles.length - 1];
+                stageBadge = `Stage ${active.stage}/5`;
+              }
+              return (
+                <MissionCard
+                  key={mission.id}
+                  mission={mission}
+                  selected={mission.id === selectedMissionId}
+                  stageBadge={stageBadge}
+                  onPress={() => setSelectedMissionId(mission.id)}
+                />
+              );
+            })
           )}
         </View>
       </View>

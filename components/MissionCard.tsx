@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { Pressable, Text, View } from "react-native";
 import { colors, radius, spacing, statusPalette, shadows, getMatchingBorder } from "../theme/theme";
@@ -6,6 +7,7 @@ export function MissionCard({
   mission,
   selected,
   onPress,
+  stageBadge,
 }: {
   mission: {
     id: string;
@@ -21,6 +23,7 @@ export function MissionCard({
   };
   selected?: boolean;
   onPress: () => void;
+  stageBadge?: string;
 }) {
   const statusColor = statusPalette[mission.status]?.fg ?? colors.gray;
   const statusBg = statusPalette[mission.status]?.bg ?? colors.graySoft;
@@ -83,39 +86,67 @@ export function MissionCard({
             {mission.siteName}
           </Text>
         </View>
-        {/* Status */}
-        <View
-          style={{
-            alignSelf: "flex-start",
-            flexDirection: "row",
-            alignItems: "center",
-            gap: spacing.xxs,
-            backgroundColor: colors.white,
-            borderRadius: radius.sm,
-            paddingHorizontal: spacing.xs,
-            paddingVertical: 4,
-            borderWidth: 1,
-            borderColor: colors.lineLight,
-          }}
-        >
+        {/* Status & Stage */}
+        <View style={{ alignItems: "flex-end", gap: spacing.xxs }}>
           <View
             style={{
-              width: 6,
-              height: 6,
-              borderRadius: 3,
-              backgroundColor: statusColor,
-            }}
-          />
-          <Text
-            style={{
-              color: statusColor,
-              fontSize: 11,
-              fontWeight: "600",
-              letterSpacing: 0.3,
+              alignSelf: "flex-start",
+              flexDirection: "row",
+              alignItems: "center",
+              gap: spacing.xxs,
+              backgroundColor: colors.white,
+              borderRadius: radius.sm,
+              paddingHorizontal: spacing.xs,
+              paddingVertical: 4,
+              borderWidth: 1,
+              borderColor: colors.lineLight,
             }}
           >
-            {mission.status.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())}
-          </Text>
+            <View
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: 3,
+                backgroundColor: statusColor,
+              }}
+            />
+            <Text
+              style={{
+                color: statusColor,
+                fontSize: 11,
+                fontWeight: "600",
+                letterSpacing: 0.3,
+              }}
+            >
+              {mission.status.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())}
+            </Text>
+          </View>
+          {stageBadge ? (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                backgroundColor: colors.surface,
+                borderRadius: radius.sm,
+                paddingHorizontal: spacing.xs,
+                paddingVertical: 3,
+                borderWidth: 1,
+                borderColor: colors.lineLight,
+              }}
+            >
+              <Ionicons name="git-commit-outline" size={11} color={colors.primary} />
+              <Text
+                style={{
+                  color: colors.primary,
+                  fontSize: 10,
+                  fontWeight: "700",
+                }}
+              >
+                {stageBadge}
+              </Text>
+            </View>
+          ) : null}
         </View>
       </View>
 
