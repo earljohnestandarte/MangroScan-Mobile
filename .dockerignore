@@ -1,0 +1,9 @@
+.git
+.github
+.idea
+.vscode
+node_modules
+.expo
+dist
+dist-lifecycle
+.claude
