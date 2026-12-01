@@ -20,10 +20,12 @@ export function UploadQueueItem({
   upload,
   onRemove,
   onProcess,
+  onRetry,
 }: {
   upload: UploadRecord;
   onRemove: () => void;
   onProcess?: () => void;
+  onRetry?: () => void;
 }) {
   const icon = dataTypeIcons[upload.dataType] ?? "document-outline";
   const isFailed = upload.syncStatus === "failed";
@@ -76,6 +78,60 @@ export function UploadQueueItem({
         <StatusBadge status={upload.syncStatus} />
         {upload.processingStatus && upload.processingStatus !== "idle" && <StatusBadge status={`ai_${upload.processingStatus}`} />}
       </View>
+
+      {/* Video SRT Telemetry coordinates banner for mapping */}
+      {upload.dataType === "video" && (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.xs,
+            backgroundColor: upload.srtFileName ? colors.primarySoft : colors.amberSoft,
+            borderRadius: radius.sm,
+            borderWidth: 1,
+            borderColor: getMatchingBorder(upload.srtFileName ? colors.primarySoft : colors.amberSoft),
+            paddingHorizontal: spacing.sm,
+            paddingVertical: spacing.xs,
+          }}
+        >
+          <Ionicons
+            name={upload.srtFileName ? "navigate-circle-outline" : "warning-outline"}
+            size={16}
+            color={upload.srtFileName ? colors.primary : colors.amber}
+          />
+          <View style={{ flex: 1, gap: 1 }}>
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: "600",
+                color: upload.srtFileName ? colors.primary : colors.amber,
+              }}
+              numberOfLines={1}
+            >
+              {upload.srtFileName
+                ? `Telemetry: ${upload.srtFileName}`
+                : "Missing .SRT Coordinates"}
+            </Text>
+            <Text
+              style={{
+                fontSize: 11,
+                color: upload.srtFileName ? colors.ink : colors.amber,
+              }}
+              numberOfLines={1}
+            >
+              {upload.telemetryCoordinates
+                ? `GPS: ${upload.telemetryCoordinates.latitude.toFixed(5)}°, ${upload.telemetryCoordinates.longitude.toFixed(5)}°${
+                    upload.telemetryCoordinates.altitude !== undefined
+                      ? ` · Alt: ${upload.telemetryCoordinates.altitude.toFixed(1)}m`
+                      : ""
+                  } (${upload.telemetryCoordinates.pointsCount ?? 1} pts for mapping)`
+                : upload.srtFileName
+                ? "Coordinates attached for mapping"
+                : "Required for flight path and tree localization"}
+            </Text>
+          </View>
+        </View>
+      )}
 
       {/* Progress bar */}
       <View style={{ gap: spacing.xxs }}>
@@ -152,6 +208,20 @@ export function UploadQueueItem({
         }}
       >
         <StatusBadge status={upload.qualityStatus} />
+        {isFailed && onRetry && (
+          <Pressable
+            onPress={onRetry}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: spacing.xxs,
+              paddingVertical: spacing.xxs,
+            }}
+          >
+            <Ionicons name="refresh-outline" size={14} color={colors.primary} />
+            <Text style={{ color: colors.primary, fontWeight: "600", fontSize: 13 }}>Retry</Text>
+          </Pressable>
+        )}
         {onProcess && <Pressable onPress={onProcess} style={{ flexDirection: "row", alignItems: "center", gap: spacing.xxs, paddingVertical: spacing.xxs }}>
           <Ionicons name="sparkles-outline" size={14} color={colors.primary} />
           <Text style={{ color: colors.primary, fontWeight: "600", fontSize: 13 }}>Analyze</Text>
