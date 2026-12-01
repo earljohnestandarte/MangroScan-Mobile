@@ -1,24 +1,32 @@
 import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import { Text, View, Image, useWindowDimensions } from "react-native";
 import { AppShell } from "../../components/AppShell";
 import { EmptyState } from "../../components/EmptyState";
+import { FlightLifecycleIndicator } from "../../components/FlightLifecycleIndicator";
 import { LoadingState } from "../../components/LoadingState";
 import { MissionCard } from "../../components/MissionCard";
 import { PrimaryActionButton } from "../../components/PrimaryActionButton";
 import { ScreenHeader } from "../../components/ScreenHeader";
 import { StatusBadge } from "../../components/StatusBadge";
+import { getFlightLifecycle } from "../../src/utils/flightLifecycle";
 import { useFieldApp } from "../../state/FieldAppContext";
+import { useToast } from "../../state/ToastContext";
 import { colors, radius, sharedStyles, spacing, statusPalette } from "../../theme/theme";
 
 export default function MissionsScreen() {
   const { width } = useWindowDimensions();
+  const toast = useToast();
   const {
     missions,
     missionsLoading,
     missionsError,
     flights,
+    checklists,
     selectedMissionId,
     setSelectedMissionId,
+    setSelectedFlightId,
+    setSelectedChecklistType,
     startFlight,
     completeFlight,
     failFlight,
@@ -63,14 +71,29 @@ export default function MissionsScreen() {
               message="You have no approved missions assigned yet, or none have synced to this device."
             />
           ) : (
-            missions.map((mission) => (
-              <MissionCard
-                key={mission.id}
-                mission={mission}
-                selected={mission.id === selected?.id}
-                onPress={() => setSelectedMissionId(mission.id)}
-              />
-            ))
+            missions.map((mission) => {
+              const missionFlights = flights.filter((f) => f.missionId === mission.id);
+              let stageBadge: string | undefined;
+              if (missionFlights.length > 0) {
+                const lifecycles = missionFlights.map((f) => getFlightLifecycle(f, checklists));
+                const active = lifecycles.find((l) => l.stage < 5) ?? lifecycles[lifecycles.length - 1];
+                stageBadge = `Stage ${active.stage}/5`;
+              }
+              return (
+                <MissionCard
+                  key={mission.id}
+                  mission={mission}
+                  selected={mission.id === selected?.id}
+                  stageBadge={stageBadge}
+                  onPress={() => {
+                    setSelectedMissionId(mission.id);
+                    if (missionFlights[0]) {
+                      setSelectedFlightId(missionFlights[0].id);
+                    }
+                  }}
+                />
+              );
+            })
           )}
         </View>
 
@@ -206,6 +229,7 @@ export default function MissionsScreen() {
               {selectedFlights.map((flight, index) => {
                 const flightStatusColor =
                   statusPalette[flight.status]?.fg ?? colors.gray;
+                const lifecycle = getFlightLifecycle(flight, checklists);
 
                 return (
                   <View
@@ -259,7 +283,10 @@ export default function MissionsScreen() {
                       </Text>
                     </View>
 
-                    {/* Actions */}
+                    {/* 5-Stage Flight Lifecycle Indicator */}
+                    <FlightLifecycleIndicator lifecycle={lifecycle} />
+
+                    {/* Actions strictly guarded by 5-stage lifecycle */}
                     <View
                       style={{
                         flexDirection: "row",
@@ -267,29 +294,143 @@ export default function MissionsScreen() {
                         gap: spacing.xs,
                       }}
                     >
-                      <PrimaryActionButton
-                        label="Start"
-                        icon="play-outline"
-                        onPress={() => startFlight(flight.id).catch(() => undefined)}
-                      />
-                      <PrimaryActionButton
-                        label="Complete"
-                        variant="secondary"
-                        icon="checkmark-outline"
-                        onPress={() => completeFlight(flight.id).catch(() => undefined)}
-                      />
-                      <PrimaryActionButton
-                        label="Abort"
-                        variant="secondary"
-                        icon="stop-outline"
-                        onPress={() => handleAbortOrFail(flight.id, "aborted")}
-                      />
-                      <PrimaryActionButton
-                        label="Fail"
-                        variant="danger"
-                        icon="close-outline"
-                        onPress={() => handleAbortOrFail(flight.id, "failed")}
-                      />
+                      {lifecycle.stage === 1 && (
+                        <>
+                          <PrimaryActionButton
+                            label="1. Complete Pre-Flight Checklist"
+                            icon="checkbox-outline"
+                            onPress={() => {
+                              setSelectedMissionId(selected.id);
+                              setSelectedFlightId(flight.id);
+                              setSelectedChecklistType("pre-flight");
+                              toast.showInfo("Complete the pre-flight checklist before takeoff.");
+                              router.push("/checklists");
+                            }}
+                          />
+                          <PrimaryActionButton
+                            label="Start Flight"
+                            variant="secondary"
+                            icon="lock-closed"
+                            onPress={() => {
+                              toast.showWarning("In order to start this mission, you must complete the pre-flight checklist.");
+                              setSelectedMissionId(selected.id);
+                              setSelectedFlightId(flight.id);
+                              setSelectedChecklistType("pre-flight");
+                              router.push("/checklists");
+                            }}
+                          />
+                        </>
+                      )}
+
+                      {lifecycle.stage === 2 && (
+                        <>
+                          <PrimaryActionButton
+                            label="2. Start Flight"
+                            icon="play-outline"
+                            onPress={() => {
+                              startFlight(flight.id).catch(() => undefined);
+                            }}
+                          />
+                          <PrimaryActionButton
+                            label="Review Pre-Flight"
+                            variant="secondary"
+                            icon="checkbox-outline"
+                            onPress={() => {
+                              setSelectedMissionId(selected.id);
+                              setSelectedFlightId(flight.id);
+                              setSelectedChecklistType("pre-flight");
+                              router.push("/checklists");
+                            }}
+                          />
+                        </>
+                      )}
+
+                      {lifecycle.stage === 3 && (
+                        <>
+                          <PrimaryActionButton
+                            label="3. Complete Post-Flight Checklist"
+                            icon="checkbox-outline"
+                            onPress={() => {
+                              setSelectedMissionId(selected.id);
+                              setSelectedFlightId(flight.id);
+                              setSelectedChecklistType("post-flight");
+                              toast.showInfo("Perform post-flight checklist to unlock completion and uploads.");
+                              router.push("/checklists");
+                            }}
+                          />
+                          <PrimaryActionButton
+                            label="Complete Flight"
+                            variant="secondary"
+                            icon="lock-closed"
+                            onPress={() => {
+                              toast.showWarning("In order to complete this flight, you must complete the post-flight checklist first.");
+                              setSelectedMissionId(selected.id);
+                              setSelectedFlightId(flight.id);
+                              setSelectedChecklistType("post-flight");
+                              router.push("/checklists");
+                            }}
+                          />
+                          <PrimaryActionButton
+                            label="Abort"
+                            variant="secondary"
+                            icon="stop-outline"
+                            onPress={() => handleAbortOrFail(flight.id, "aborted")}
+                          />
+                          <PrimaryActionButton
+                            label="Fail"
+                            variant="danger"
+                            icon="close-outline"
+                            onPress={() => handleAbortOrFail(flight.id, "failed")}
+                          />
+                        </>
+                      )}
+
+                      {lifecycle.stage === 4 && (
+                        <>
+                          <PrimaryActionButton
+                            label="4. Complete Flight"
+                            icon="checkmark-outline"
+                            onPress={() => {
+                              completeFlight(flight.id).catch(() => undefined);
+                            }}
+                          />
+                          <PrimaryActionButton
+                            label="Review Post-Flight"
+                            variant="secondary"
+                            icon="checkbox-outline"
+                            onPress={() => {
+                              setSelectedMissionId(selected.id);
+                              setSelectedFlightId(flight.id);
+                              setSelectedChecklistType("post-flight");
+                              router.push("/checklists");
+                            }}
+                          />
+                        </>
+                      )}
+
+                      {lifecycle.stage === 5 && (
+                        <>
+                          <PrimaryActionButton
+                            label="5. Upload Recorded Files"
+                            icon="cloud-upload-outline"
+                            onPress={() => {
+                              setSelectedMissionId(selected.id);
+                              setSelectedFlightId(flight.id);
+                              router.push("/uploads");
+                            }}
+                          />
+                          <PrimaryActionButton
+                            label="View Checklists"
+                            variant="secondary"
+                            icon="checkbox-outline"
+                            onPress={() => {
+                              setSelectedMissionId(selected.id);
+                              setSelectedFlightId(flight.id);
+                              router.push("/checklists");
+                            }}
+                          />
+                        </>
+                      )}
                     </View>
                   </View>
                 );

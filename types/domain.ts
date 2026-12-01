@@ -99,6 +99,13 @@ export interface ChecklistRecord {
   syncStatus: SyncStatus;
 }
 
+export interface TelemetryCoordinates {
+  latitude: number;
+  longitude: number;
+  altitude?: number;
+  pointsCount?: number;
+}
+
 export interface UploadRecord {
   id: string;
   missionId: string;
@@ -107,6 +114,7 @@ export interface UploadRecord {
   sensorId?: string;
   fileName: string;
   fileSize: string;
+  fileSizeBytes?: number;
   mimeType: string;
   localUri: string;
   qualityStatus: QualityStatus;
@@ -118,6 +126,12 @@ export interface UploadRecord {
   mediaAssetId?: string;
   processingStatus?: "idle" | "queued" | "running" | "completed" | "failed";
   processingError?: string;
+
+  // Drone video companion .SRT telemetry fields for mapping
+  srtFileName?: string;
+  srtFileSize?: string;
+  srtLocalUri?: string;
+  telemetryCoordinates?: TelemetryCoordinates;
 }
 
 export interface ValidationRecord {
