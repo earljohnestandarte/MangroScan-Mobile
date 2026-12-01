@@ -8,6 +8,7 @@ export interface InitiateMediaUploadPayload {
   file_size_bytes: number;
   capture_location?: GeoJsonPoint;
   captured_at?: string;
+  metadata?: Record<string, unknown>;
 }
 
 export interface InitiateUploadResponseWire {
