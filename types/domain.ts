@@ -75,7 +75,6 @@ export interface FlightSession {
   durationMinutes?: number;
   status: FlightStatus;
   qualityStatus: QualityStatus;
-  environmentLog: string;
   notes: string;
   syncStatus: SyncStatus;
 }

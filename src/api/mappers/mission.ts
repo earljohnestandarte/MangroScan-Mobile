@@ -70,7 +70,6 @@ export function mapFlightSession(wire: FlightSessionResourceWire, drone?: DroneR
     durationMinutes: wire.flight_duration_minutes ?? undefined,
     status: wire.status,
     qualityStatus: wire.quality_status,
-    environmentLog: "",
     notes: wire.notes ?? "",
     syncStatus: "synced",
   };

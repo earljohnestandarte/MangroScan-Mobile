@@ -265,24 +265,6 @@ export default function MissionsScreen() {
                       <StatusBadge status={flight.status} />
                     </View>
 
-                    {/* Environment log */}
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: spacing.xxs,
-                      }}
-                    >
-                      <Ionicons
-                        name="cloudy-outline"
-                        size={14}
-                        color={colors.subtle}
-                      />
-                      <Text style={{ color: colors.subtle, fontSize: 13 }}>
-                        {flight.environmentLog}
-                      </Text>
-                    </View>
-
                     {/* 5-Stage Flight Lifecycle Indicator */}
                     <FlightLifecycleIndicator lifecycle={lifecycle} />
 
