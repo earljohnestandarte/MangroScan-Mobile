@@ -124,3 +124,9 @@ No raw stack traces or Laravel error payloads are ever shown to the user.
 - `src/api/upload.ts` — raw file PUT to a signed URL
 - `src/auth/tokenStore.ts` — secure token storage
 - `services/*.ts` — the app's existing service layer, now backed by the API instead of mock data
+
+## Institutional sign-in refinement
+
+The app uses Expo SDK 57 and React Native 0.86. The SDK 54 documentation URL in `AGENTS.md` redirects to the latest reference. The implementation review used Expo's archived SDK 54 source, its SDK 57 safe-area reference, and the React Native 0.86 keyboard documentation. [Archived SDK 54 reference](https://raw.githubusercontent.com/expo/expo/sdk-54/docs/pages/versions/v54.0.0/index.mdx) · [Expo SDK 57 safe areas](https://docs.expo.dev/versions/v57.0.0/sdk/safe-area-context/) · [KeyboardAvoidingView](https://reactnative.dev/docs/0.86/keyboardavoidingview)
+
+Used `charles-unslop` after capturing the original Expo login at 390 and 768 px. The new screen uses the Web wordmark, coastal image and forest-green controls. It keeps the existing Laravel sign-in and platform token storage. `npm run typecheck` and an Expo static Web export passed. `scripts/verify-field-browser.mjs` checked six widths and verified keyboard focus, password visibility, an incorrect-password response and authenticated navigation using API fixtures. Before and after screenshots are stored under the temporary `mangroscan-ui-refinement` directory. No physical device was attached during the pass.

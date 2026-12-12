@@ -86,6 +86,7 @@ export function FieldInput({
         <Text style={sharedStyles.label}>{label}</Text>
         <TextInput
           ref={effectiveRef}
+          accessibilityLabel={label}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
@@ -163,6 +164,7 @@ export function FieldInput({
         ) : null}
         <TextInput
           ref={effectiveRef}
+          accessibilityLabel={label}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}

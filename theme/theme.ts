@@ -6,9 +6,9 @@ import { Platform, StyleSheet } from "react-native";
 
 export const colors = {
   /* Primary — Forest / Emerald / Teal */
-  primary: "#1B6B4A",
+  primary: "#123D36",
   primaryLight: "#0D9668",
-  primaryDark: "#145239",
+  primaryDark: "#0D302A",
   primarySoft: "#E2F5EC",
 
   /* Secondary — Ocean Blue / Cyan */
@@ -25,7 +25,7 @@ export const colors = {
   inkSecondary: "#374840",
   muted: "#64746E",
   subtle: "#94A39B",
-  line: "#DDE5E0",
+  line: "#D5DED9",
   lineLight: "#EDF2EF",
 
   /* Status */
