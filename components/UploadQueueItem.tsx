@@ -156,6 +156,12 @@ export function UploadQueueItem({
           </Text>
         </View>
         <View
+          accessibilityRole="progressbar"
+          accessibilityLabel={`Upload progress for ${upload.fileName}`}
+          accessibilityValue={{ min: 0, max: 100, now: upload.progress }}
+          aria-valuenow={upload.progress}
+          aria-valuemin={0}
+          aria-valuemax={100}
           style={{
             height: 6,
             backgroundColor: colors.lineLight,

@@ -3,12 +3,11 @@ import { Text, View } from "react-native";
 import { AppShell } from "../../components/AppShell";
 import { PrimaryActionButton } from "../../components/PrimaryActionButton";
 import { ScreenHeader } from "../../components/ScreenHeader";
-import { StatusBadge } from "../../components/StatusBadge";
 import { useFieldApp } from "../../state/FieldAppContext";
 import { colors, radius, sharedStyles, spacing } from "../../theme/theme";
 
 export default function SettingsScreen() {
-  const { user, settings, online, outbox, clearDrafts, logout } = useFieldApp();
+  const { user, settings, outbox, clearDrafts, logout } = useFieldApp();
   const pendingCount = outbox.filter((item) => item.syncStatus !== "synced").length;
 
   const getInitials = (name: string) => {

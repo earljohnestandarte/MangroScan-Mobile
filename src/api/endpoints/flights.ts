@@ -1,8 +1,13 @@
 import { apiRequest } from "../client";
 import type { FlightSessionResourceWire, GeoJsonPoint } from "../types";
+import type { FlightChecklistResourceWire } from "./checklists";
 
 export function listMissionFlights(missionId: string) {
   return apiRequest<FlightSessionResourceWire[]>(`/missions/${missionId}/flights`);
+}
+
+export function getFlight(flightId: string) {
+  return apiRequest<{ flight: FlightSessionResourceWire; checklists: FlightChecklistResourceWire[] }>(`/flights/${flightId}`);
 }
 
 export function startFlight(flightId: string, startedAt: string, takeoffLocation?: GeoJsonPoint) {

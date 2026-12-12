@@ -2,11 +2,12 @@ import { Text, View } from "react-native";
 import { colors, spacing, typography } from "../theme/theme";
 import { ConnectionIndicator } from "./ConnectionIndicator";
 
-export function ScreenHeader({ title, subtitle }: { title: string; subtitle: string }) {
+export function ScreenHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
     <View style={{ gap: spacing.xs }}>
       <ConnectionIndicator />
       <Text
+        accessibilityRole="header"
         style={{
           color: colors.ink,
           ...typography.display,
@@ -15,7 +16,7 @@ export function ScreenHeader({ title, subtitle }: { title: string; subtitle: str
       >
         {title}
       </Text>
-      <Text
+      {subtitle && <Text
         style={{
           color: colors.muted,
           ...typography.caption,
@@ -25,7 +26,7 @@ export function ScreenHeader({ title, subtitle }: { title: string; subtitle: str
         numberOfLines={2}
       >
         {subtitle}
-      </Text>
+      </Text>}
     </View>
   );
 }

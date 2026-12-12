@@ -17,15 +17,15 @@ export function friendlyErrorMessage(error: unknown): string {
         return "Too many requests. Please wait a moment and try again.";
       default:
         if (error.status >= 500) {
-          return "The server is temporarily unavailable. Your data is saved locally and will sync later.";
+          return "The server is temporarily unavailable. Try again shortly.";
         }
         return error.message || "The request could not be completed.";
     }
   }
   if (error instanceof NetworkError) {
-    return "Device is offline. Your data is saved locally and will sync later.";
+    return "The network request was interrupted. Check your connection and try again.";
   }
-  return "Something went wrong.";
+  return error instanceof Error ? error.message : "Something went wrong.";
 }
 
 function firstValidationMessage(details?: Record<string, string[]>): string | undefined {

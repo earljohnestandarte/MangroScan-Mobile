@@ -5,7 +5,7 @@ import { useFieldApp } from "../../state/FieldAppContext";
 import { colors, shadows, spacing } from "../../theme/theme";
 
 const tabs = [
-  { name: "index", title: "Dashboard", icon: "grid" as const, iconOutline: "grid-outline" as const },
+  { name: "index", title: "Work", icon: "grid" as const, iconOutline: "grid-outline" as const },
   { name: "missions", title: "Missions", icon: "navigate" as const, iconOutline: "navigate-outline" as const },
   { name: "checklists", title: "Checklists", icon: "checkbox" as const, iconOutline: "checkbox-outline" as const },
   { name: "uploads", title: "Uploads", icon: "cloud-upload" as const, iconOutline: "cloud-upload-outline" as const },
@@ -15,7 +15,7 @@ const tabs = [
 ];
 
 export default function TabsLayout() {
-  const { isAuthenticated, authLoading } = useFieldApp();
+  const { isAuthenticated, authLoading, user } = useFieldApp();
 
   if (authLoading) {
     return (
@@ -34,7 +34,7 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.subtle,
+        tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
           minHeight: Platform.OS === "ios" ? 84 : 68,
           paddingBottom: Platform.OS === "ios" ? 24 : 8,
@@ -58,6 +58,7 @@ export default function TabsLayout() {
           name={tab.name}
           options={{
             title: tab.title,
+            href: tab.name === "validation" && user.role === "Drone Operator" ? null : undefined,
             tabBarIcon: ({ color, focused }) => (
               <Ionicons
                 name={focused ? tab.icon : tab.iconOutline}

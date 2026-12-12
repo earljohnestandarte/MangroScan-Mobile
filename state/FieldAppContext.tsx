@@ -1,5 +1,5 @@
 import * as Network from "expo-network";
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { currentUser } from "../data/mockData";
 import * as authService from "../services/auth.service";
 import * as checklistsService from "../services/checklists.service";
@@ -9,6 +9,8 @@ import { clearFieldDrafts, loadJson, saveJson } from "../services/storage.servic
 import { syncOutbox } from "../services/sync.service";
 import * as uploadsService from "../services/uploads.service";
 import { friendlyErrorMessage } from "../src/api/errorMessages";
+import { NetworkError } from "../src/api/ApiError";
+import { latestChecklist } from "../src/utils/flightLifecycle";
 import type { AppSettings, ChecklistRecord, ChecklistType, FieldUser, FlightSession, Mission, SyncQueueItem, UploadRecord, ValidationRecord } from "../types/domain";
 import { useToast } from "./ToastContext";
 
@@ -35,7 +37,7 @@ interface FieldAppState {
   setSelectedFlightId: (id: string) => void;
   selectedChecklistType: ChecklistType;
   setSelectedChecklistType: (type: ChecklistType) => void;
-  saveChecklist: (record: ChecklistRecord) => void;
+  saveChecklist: (record: ChecklistRecord) => Promise<void>;
   updateFlight: (id: string, patch: Partial<FlightSession>) => void;
   startFlight: (id: string) => Promise<void>;
   completeFlight: (id: string) => Promise<void>;
@@ -110,6 +112,8 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
   const [selectedMissionId, setSelectedMissionId] = useState("");
   const [selectedFlightId, setSelectedFlightId] = useState("");
   const [selectedChecklistType, setSelectedChecklistType] = useState<ChecklistType>("pre-flight");
+  const activeFlightActions = useRef(new Set<string>());
+  const syncRunning = useRef(false);
 
   const downloadFieldWorkFor = useCallback(async (forUser: FieldUser) => {
     setMissionsLoading(true);
@@ -119,12 +123,28 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
       setMissions(result.missions);
       setFlights(result.flights);
       setSelectedMissionId((current) => current || result.missions[0]?.id || "");
+      setSelectedFlightId((current) => current || result.flights.find((flight) => flight.missionId === result.missions[0]?.id)?.id || "");
     } catch (error) {
       setMissionsError(friendlyErrorMessage(error));
     } finally {
       setMissionsLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || !online || !selectedFlightId) return;
+    let current = true;
+    void checklistsService.listFlightChecklists(selectedFlightId).then((rows) => {
+      if (!current) return;
+      const savedIds = new Set(rows.map((row) => row.id));
+      setChecklists((previous) => [
+        ...previous.filter((record) => !savedIds.has(record.id)
+          && (record.flightSessionId !== selectedFlightId || record.syncStatus !== "synced" || !record.id.startsWith("chk-local-"))),
+        ...rows,
+      ]);
+    }).catch(() => undefined);
+    return () => { current = false; };
+  }, [isAuthenticated, online, selectedFlightId]);
 
   useEffect(() => {
     let mounted = true;
@@ -251,30 +271,22 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const saveChecklist = useCallback(
-    (record: ChecklistRecord) => {
-      setChecklists((items) => [record, ...items.filter((item) => item.id !== record.id)]);
-      if (record.overallStatus === "failed") {
-        toast.showWarning("Checklist recorded with failed items. Action required before flight.");
-      } else {
-        toast.showSuccess(`${record.type === "pre-flight" ? "Pre-flight" : "Post-flight"} checklist saved`);
+    async (record: ChecklistRecord) => {
+      if (online && flights.find((flight) => flight.id === record.flightSessionId)?.syncStatus !== "pending_sync") {
+        try {
+          const saved = await checklistsService.submitChecklist(record);
+          setChecklists((items) => [{ ...record, id: saved.checklist_id, checkedAt: saved.created_at, syncStatus: "synced" }, ...items]);
+          toast.showSuccess("Checklist saved to MangroScan");
+          return;
+        } catch (error) {
+          if (!(error instanceof NetworkError)) throw error;
+        }
       }
-
-      if (!online) {
-        enqueue(makeOutbox("checklist", "create", record));
-        return;
-      }
-      checklistsService
-        .submitChecklist(record)
-        .then(() => {
-          setChecklists((items) => items.map((item) => (item.id === record.id ? { ...item, syncStatus: "synced" } : item)));
-        })
-        .catch((error) => {
-          setChecklists((items) => items.map((item) => (item.id === record.id ? { ...item, syncStatus: "failed" } : item)));
-          enqueue(makeOutbox("checklist", "create", record));
-          toast.showError(`Checklist saved locally: ${friendlyErrorMessage(error)}`);
-        });
+      setChecklists((items) => [record, ...items]);
+      enqueue(makeOutbox("checklist", "create", record));
+      toast.showInfo("Checklist queued on this device. Sync when connected.");
     },
-    [enqueue, online, toast]
+    [enqueue, flights, online, toast]
   );
 
   const updateFlight = useCallback(
@@ -286,93 +298,56 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
     [enqueue, toast]
   );
 
-  const startFlight = useCallback(
-    async (id: string) => {
-      const flight = flights.find((f) => f.id === id);
-      const preChecklist = checklists.find(
-        (c) => c.flightSessionId === id && c.type === "pre-flight" && c.overallStatus !== "failed"
-      );
-      if (!preChecklist) {
-        toast.showWarning("In order to start this mission, you must complete the pre-flight checklist.");
-        throw new Error("In order to start this mission, you must complete the pre-flight checklist.");
+  const recordFlightAction = useCallback(async (
+    flight: FlightSession, patch: Partial<FlightSession>, payload: unknown, request: () => Promise<void>,
+  ) => {
+    if (activeFlightActions.current.has(flight.id)) return;
+    activeFlightActions.current.add(flight.id);
+    try {
+      let status: FlightSession["syncStatus"] = "pending_sync";
+      if (online && flight.syncStatus !== "pending_sync") {
+        try {
+          await request();
+          status = "synced";
+        } catch (error) {
+          if (!(error instanceof NetworkError)) throw error;
+        }
       }
+      if (status === "pending_sync") enqueue(makeOutbox("flight_session", "update", payload));
+      setFlights((items) => items.map((item) => item.id === flight.id ? { ...item, ...patch, syncStatus: status } : item));
+      toast.showInfo(status === "synced" ? `Flight ${flight.code} updated` : `Flight ${flight.code} is queued to sync`);
+    } finally {
+      activeFlightActions.current.delete(flight.id);
+    }
+  }, [enqueue, online, toast]);
 
-      const startedAtIso = now();
-      setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, status: "flying", startedAt: new Date().toLocaleString() } : flight)));
-      toast.showSuccess(`Flight ${flight?.code ?? ""} started successfully`);
+  const startFlight = useCallback(async (id: string) => {
+    const flight = flights.find((item) => item.id === id);
+    const preflight = latestChecklist(checklists, id, "pre-flight");
+    if (flight?.status !== "planned" || preflight?.overallStatus !== "passed" || ["failed", "conflict"].includes(preflight.syncStatus)) {
+      throw new Error("Submit a passed pre-flight checklist before recording takeoff.");
+    }
+    if (online && preflight.syncStatus !== "synced") throw new Error("Sync the passed checklist before recording takeoff.");
+    const startedAt = now();
+    await recordFlightAction(flight, { status: "flying", startedAt }, { id, action: "start", startedAt },
+      () => flightSessionsService.startFlight(id, startedAt));
+  }, [checklists, flights, online, recordFlightAction]);
 
-      if (!online) {
-        enqueue(makeOutbox("flight_session", "update", { id, action: "start", startedAt: startedAtIso }));
-        return;
-      }
-      try {
-        await flightSessionsService.startFlight(id, startedAtIso);
-        setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, syncStatus: "synced" } : flight)));
-      } catch (error) {
-        setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, syncStatus: "failed" } : flight)));
-        enqueue(makeOutbox("flight_session", "update", { id, action: "start", startedAt: startedAtIso }));
-        toast.showError(`Failed to sync flight start: ${friendlyErrorMessage(error)}`);
-        throw error;
-      }
-    },
-    [checklists, enqueue, flights, online, toast]
-  );
+  const completeFlight = useCallback(async (id: string) => {
+    const flight = flights.find((item) => item.id === id);
+    if (flight?.status !== "flying") throw new Error("Only a flight in progress can be completed.");
+    const endedAt = now();
+    await recordFlightAction(flight, { status: "completed", endedAt }, { id, action: "complete", endedAt },
+      () => flightSessionsService.completeFlight(id, endedAt));
+  }, [flights, recordFlightAction]);
 
-  const completeFlight = useCallback(
-    async (id: string) => {
-      const flight = flights.find((f) => f.id === id);
-      const postChecklist = checklists.find(
-        (c) => c.flightSessionId === id && c.type === "post-flight" && c.overallStatus !== "failed"
-      );
-      if (!postChecklist) {
-        toast.showWarning("In order to complete this flight, you must complete the post-flight checklist first.");
-        throw new Error("In order to complete this flight, you must complete the post-flight checklist first.");
-      }
-
-      const endedAtIso = now();
-      setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, status: "completed", endedAt: new Date().toLocaleString() } : flight)));
-      toast.showSuccess(`Flight ${flight?.code ?? ""} completed successfully`);
-
-      if (!online) {
-        enqueue(makeOutbox("flight_session", "update", { id, action: "complete", endedAt: endedAtIso }));
-        return;
-      }
-      try {
-        await flightSessionsService.completeFlight(id, endedAtIso);
-        setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, syncStatus: "synced" } : flight)));
-      } catch (error) {
-        setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, syncStatus: "failed" } : flight)));
-        enqueue(makeOutbox("flight_session", "update", { id, action: "complete", endedAt: endedAtIso }));
-        toast.showError(`Failed to sync flight completion: ${friendlyErrorMessage(error)}`);
-        throw error;
-      }
-    },
-    [checklists, enqueue, flights, online, toast]
-  );
-
-  const failFlight = useCallback(
-    async (id: string, status: "aborted" | "failed", reason: string) => {
-      const flight = flights.find((f) => f.id === id);
-      const endedAtIso = now();
-      setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, status, endedAt: new Date().toLocaleString() } : flight)));
-      toast.showWarning(`Flight ${flight?.code ?? ""} marked as ${status}`);
-
-      if (!online) {
-        enqueue(makeOutbox("flight_session", "update", { id, action: "fail", status, reason, endedAt: endedAtIso }));
-        return;
-      }
-      try {
-        await flightSessionsService.failFlight(id, status, reason, endedAtIso);
-        setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, syncStatus: "synced" } : flight)));
-      } catch (error) {
-        setFlights((items) => items.map((flight) => (flight.id === id ? { ...flight, syncStatus: "failed" } : flight)));
-        enqueue(makeOutbox("flight_session", "update", { id, action: "fail", status, reason, endedAt: endedAtIso }));
-        toast.showError(`Failed to sync flight status: ${friendlyErrorMessage(error)}`);
-        throw error;
-      }
-    },
-    [enqueue, flights, online, toast]
-  );
+  const failFlight = useCallback(async (id: string, status: "aborted" | "failed", reason: string) => {
+    const flight = flights.find((item) => item.id === id);
+    if (flight?.status !== "flying" || !reason.trim()) throw new Error("Enter a reason for the flight record.");
+    const endedAt = now();
+    await recordFlightAction(flight, { status, endedAt }, { id, action: "fail", status, reason, endedAt },
+      () => flightSessionsService.failFlight(id, status, reason, endedAt));
+  }, [flights, recordFlightAction]);
 
   const addUpload = useCallback(
     (record: UploadRecord) => {
@@ -489,20 +464,29 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
   }, [toast]);
 
   const syncNow = useCallback(async () => {
+    if (syncRunning.current) return;
     if (!online) {
-      toast.showWarning("Offline: queued changes will sync automatically when connected.");
+      toast.showWarning("Connect to the network, then try syncing again.");
       return;
     }
+    syncRunning.current = true;
     setOutbox((items) => items.map((item) => (item.syncStatus === "synced" || item.syncStatus === "local_only" ? item : { ...item, syncStatus: "syncing" })));
     try {
       const synced = await syncOutbox(outbox, online);
-      setOutbox(synced);
+      const results = new Map(synced.map((item) => [item.localId, item]));
+      setOutbox((items) => items.map((item) => results.get(item.localId) ?? item));
 
       const syncedIdsByType: Record<string, Set<string>> = { checklist: new Set(), flight_session: new Set(), upload: new Set() };
       for (const item of synced) {
         if (item.syncStatus !== "synced") continue;
         const id = (item.entityPayload as { id?: string })?.id;
         if (id && syncedIdsByType[item.entityType]) syncedIdsByType[item.entityType].add(id);
+      }
+      for (const item of synced) {
+        if (item.entityType === "flight_session" && item.syncStatus !== "synced") {
+          const id = (item.entityPayload as { id?: string })?.id;
+          if (id) syncedIdsByType.flight_session.delete(id);
+        }
       }
       if (syncedIdsByType.checklist.size) {
         setChecklists((items) => items.map((item) => (syncedIdsByType.checklist.has(item.id) ? { ...item, syncStatus: "synced" } : item)));
@@ -514,9 +498,15 @@ export function FieldAppProvider({ children }: { children: React.ReactNode }) {
         setUploads((items) => items.map((item) => (syncedIdsByType.upload.has(item.id) ? { ...item, syncStatus: "synced", progress: 100 } : item)));
       }
       setSettings((value) => ({ ...value, lastSyncAt: new Date().toLocaleString() }));
-      toast.showSuccess("Sync completed successfully");
+      if (synced.some((item) => item.syncStatus === "failed" || item.syncStatus === "conflict")) {
+        toast.showWarning("Some records need attention. Review the sync queue.");
+      } else {
+        toast.showSuccess("Queued records synced");
+      }
     } catch (error) {
       toast.showError(`Sync failed: ${friendlyErrorMessage(error)}`);
+    } finally {
+      syncRunning.current = false;
     }
   }, [online, outbox, toast]);
 

@@ -125,7 +125,6 @@ export default function SyncScreen() {
           />
         ) : (
           outbox.map((item, index) => {
-            const isFailed = item.syncStatus === "failed";
             const isConflict = item.syncStatus === "conflict";
             
             return (

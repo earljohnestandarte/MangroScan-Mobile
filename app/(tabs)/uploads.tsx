@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
+import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Alert, Platform, Pressable, Text, View } from "react-native";
 import { AppShell } from "../../components/AppShell";
 import { EmptyState } from "../../components/EmptyState";
 import { FieldInput, FormSection } from "../../components/FormSection";
@@ -72,21 +73,16 @@ export default function UploadsScreen() {
     user,
   } = useFieldApp();
   const toast = useToast();
-  const [missionId, setMissionId] = useState(
-    selectedMissionId || missions[0]?.id || ""
-  );
-  const [flightSessionId, setFlightSessionId] = useState(
-    selectedFlightId ||
-      flights.find((flight) => flight.missionId === selectedMissionId)?.id ||
-      flights[0]?.id ||
-      ""
-  );
+  const missionId = missions.find((mission) => mission.id === selectedMissionId)?.id ?? missions[0]?.id ?? "";
+  const missionFlights = flights.filter((flight) => flight.missionId === missionId);
+  const selectedFlight = missionFlights.find((flight) => flight.id === selectedFlightId) ?? missionFlights[0];
+  const flightSessionId = selectedFlight?.id ?? "";
   const [dataType, setDataType] = useState<UploadDataType>("rgb_image");
   const [qualityStatus, setQualityStatus] =
     useState<QualityStatus>("pending");
   const [notes, setNotes] = useState("");
-  const [sensors, setSensors] = useState<{ sensor_id: string; sensor_name: string }[]>([]);
-  const [sensorId, setSensorId] = useState("");
+  const [sensorOptions, setSensorOptions] = useState<{ droneId: string; rows: { sensor_id: string; sensor_name: string }[] }>();
+  const [preferredSensorId, setSensorId] = useState("");
   const [processing, setProcessing] = useState<Record<string, string>>({});
   const [processingJobs, setProcessingJobs] = useState<Record<string, string>>({});
 
@@ -105,44 +101,32 @@ export default function UploadsScreen() {
   } | null>(null);
   const [isReadingSrt, setIsReadingSrt] = useState(false);
 
-  useEffect(() => {
-    if (selectedMissionId) {
-      setMissionId(selectedMissionId);
-    }
-  }, [selectedMissionId]);
-
-  useEffect(() => {
-    if (selectedFlightId) {
-      setFlightSessionId(selectedFlightId);
-    }
-  }, [selectedFlightId]);
-
-  const selectedFlight = flights.find((flight) => flight.id === flightSessionId);
   const lifecycle = selectedFlight ? getFlightLifecycle(selectedFlight, checklists) : null;
-  const isUploadLocked = !lifecycle || !lifecycle.canUploadFiles;
+  const canUpload = user.permissions?.includes("media.upload") ?? true;
+  const isUploadLocked = !canUpload || !lifecycle?.canUploadFiles;
+  const uploadBlock = !canUpload ? "Your role does not have capture upload access." : !selectedFlight ? "Select an assigned flight." : selectedFlight.status === "completed"
+    ? "Record the post-flight checklist to upload captures." : "Finish the flight and record its post-flight checklist to upload captures.";
   const needsSensor = SENSOR_DATASET_TYPES.includes(dataType);
   const supported = isUploadTypeSupported(dataType);
+  const droneId = selectedFlight?.droneId;
+  const sensors = sensorOptions?.droneId === droneId ? sensorOptions?.rows ?? [] : [];
+  const sensorId = sensors.some((sensor) => sensor.sensor_id === preferredSensorId) ? preferredSensorId : sensors[0]?.sensor_id ?? "";
 
   useEffect(() => {
-    if (!needsSensor || !selectedFlight?.droneId) {
-      setSensors([]);
-      setSensorId("");
-      return;
-    }
+    if (!needsSensor || !droneId) return;
     let cancelled = false;
-    listDroneSensors(selectedFlight.droneId)
+    listDroneSensors(droneId)
       .then((result) => {
         if (cancelled) return;
-        setSensors(result);
-        setSensorId(result[0]?.sensor_id ?? "");
+        setSensorOptions({ droneId, rows: result });
       })
       .catch(() => {
-        if (!cancelled) setSensors([]);
+        if (!cancelled) setSensorOptions({ droneId, rows: [] });
       });
     return () => {
       cancelled = true;
     };
-  }, [needsSensor, selectedFlight?.droneId]);
+  }, [droneId, needsSensor]);
 
   const processSrtAsset = async (asset: { name: string; size?: number; uri: string }) => {
     if (!isSrtFile(asset.name)) {
@@ -181,7 +165,7 @@ export default function UploadsScreen() {
 
   const stageSingleVideo = async () => {
     if (isUploadLocked) {
-      toast.showWarning("In order to upload files, you must perform the post-flight checklist first.");
+      toast.showWarning(uploadBlock);
       return;
     }
     const result = await pickVideoTelemetryFile();
@@ -201,7 +185,7 @@ export default function UploadsScreen() {
 
   const stageSingleSrt = async () => {
     if (isUploadLocked) {
-      toast.showWarning("In order to upload files, you must perform the post-flight checklist first.");
+      toast.showWarning(uploadBlock);
       return;
     }
     const result = await pickSrtTelemetryFile();
@@ -214,7 +198,7 @@ export default function UploadsScreen() {
 
   const queueStagedVideo = () => {
     if (isUploadLocked) {
-      toast.showWarning("In order to upload files, you must perform the post-flight checklist first.");
+      toast.showWarning(uploadBlock);
       return;
     }
     if (!stagedVideo) {
@@ -230,7 +214,7 @@ export default function UploadsScreen() {
     }
 
     addUpload({
-      id: `upl-local-${Date.now()}-${stagedVideo.name}`,
+      id: `upl-local-${randomUUID()}`,
       missionId,
       flightSessionId,
       dataType: "video",
@@ -267,7 +251,7 @@ export default function UploadsScreen() {
 
   const addPickedFiles = async () => {
     if (isUploadLocked) {
-      toast.showWarning("In order to upload files, you must perform the post-flight checklist first.");
+      toast.showWarning(uploadBlock);
       return;
     }
     if (dataType === "video") {
@@ -302,7 +286,7 @@ export default function UploadsScreen() {
                 if (!srtData) return;
 
                 addUpload({
-                  id: `upl-local-${Date.now()}-${video.name}`,
+                  id: `upl-local-${randomUUID()}`,
                   missionId,
                   flightSessionId,
                   dataType: "video",
@@ -368,7 +352,7 @@ export default function UploadsScreen() {
         if (!srtData) continue;
 
         addUpload({
-          id: `upl-local-${Date.now()}-${video.name}`,
+          id: `upl-local-${randomUUID()}`,
           missionId,
           flightSessionId,
           dataType: "video",
@@ -418,7 +402,7 @@ export default function UploadsScreen() {
     if (result.canceled) return;
     result.assets.forEach((asset) => {
       addUpload({
-        id: `upl-local-${Date.now()}-${asset.name}`,
+        id: `upl-local-${randomUUID()}`,
         missionId,
         flightSessionId,
         dataType,
@@ -441,7 +425,7 @@ export default function UploadsScreen() {
     <AppShell>
       <ScreenHeader
         title="Recorded Data Import"
-        subtitle="Import drone files, store metadata locally, and queue large uploads for sync."
+        subtitle="Submit captured files for the selected flight."
       />
 
       {/* 5-Stage Flight Lifecycle & Post-Flight Guard Banner */}
@@ -459,16 +443,16 @@ export default function UploadsScreen() {
           <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}>
             <Ionicons name="lock-closed" size={20} color={colors.amber} />
             <Text style={{ fontWeight: "700", color: colors.amber, fontSize: 14 }}>
-              File Upload Capabilities Locked (Stage 5 of 5)
+              Capture uploads unavailable
             </Text>
           </View>
           <Text style={{ color: colors.ink, fontSize: 13, lineHeight: 18 }}>
-            In order to upload files, you must perform the post-flight checklist first.
+            {uploadBlock}
           </Text>
           {lifecycle ? <FlightLifecycleIndicator lifecycle={lifecycle} /> : null}
-          <View style={{ marginTop: spacing.xxs }}>
+          {selectedFlight && <View style={{ marginTop: spacing.xxs }}>
             <PrimaryActionButton
-              label="Perform Post-Flight Checklist Now"
+              label={selectedFlight.status === "completed" ? "Open post-flight checklist" : "Open assigned flight"}
               icon="checkbox-outline"
               onPress={() => {
                 if (selectedFlight) {
@@ -476,10 +460,10 @@ export default function UploadsScreen() {
                   setSelectedFlightId(selectedFlight.id);
                   setSelectedChecklistType("post-flight");
                 }
-                router.push("/checklists");
+                router.push(selectedFlight.status === "completed" ? "/checklists" : "/missions");
               }}
             />
-          </View>
+          </View>}
         </View>
       ) : lifecycle ? (
         <View style={{ gap: spacing.xs }}>
@@ -492,10 +476,8 @@ export default function UploadsScreen() {
         <SegmentedChoice
           value={missionId}
           onChange={(id) => {
-            setMissionId(id);
             setSelectedMissionId(id);
             const nextFlight = flights.find((f) => f.missionId === id)?.id ?? "";
-            setFlightSessionId(nextFlight);
             setSelectedFlightId(nextFlight);
           }}
           options={missions.map((mission) => ({
@@ -506,11 +488,8 @@ export default function UploadsScreen() {
         <Text style={sharedStyles.label}>Flight session</Text>
         <SegmentedChoice
           value={flightSessionId}
-          onChange={(fId) => {
-            setFlightSessionId(fId);
-            setSelectedFlightId(fId);
-          }}
-          options={flights.map((flight) => ({
+          onChange={setSelectedFlightId}
+          options={missionFlights.map((flight) => ({
             label: flight.code,
             value: flight.id,
           }))}
@@ -617,7 +596,7 @@ export default function UploadsScreen() {
               >
                 <Ionicons name="lock-closed" size={16} color={colors.amber} />
                 <Text style={{ color: colors.amber, fontWeight: "600", fontSize: 13, flex: 1 }}>
-                  In order to upload files, you must perform the post-flight checklist first.
+                  {uploadBlock}
                 </Text>
               </View>
             ) : null}
@@ -840,7 +819,7 @@ export default function UploadsScreen() {
             }}
           >
             {supported
-              ? "Large-file uploads are queued and resume when Sync Center detects a usable connection."
+              ? (Platform.OS === "web" ? "Keep this session open during browser uploads. If it closes, select the file again." : "When a transfer is interrupted, open Sync or retry from the upload queue.")
               : "This data type isn't supported by the backend yet — it will be stored on this device only."}
           </Text>
         </View>

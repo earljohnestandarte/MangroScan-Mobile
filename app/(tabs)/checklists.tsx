@@ -1,385 +1,106 @@
-import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { Text, View } from "react-native";
 import { AppShell } from "../../components/AppShell";
 import { ChecklistItem } from "../../components/ChecklistItem";
-import { FlightLifecycleIndicator } from "../../components/FlightLifecycleIndicator";
-import { FormSection, FieldInput } from "../../components/FormSection";
+import { FieldInput, FormSection } from "../../components/FormSection";
 import { PrimaryActionButton } from "../../components/PrimaryActionButton";
 import { ScreenHeader } from "../../components/ScreenHeader";
 import { SegmentedChoice } from "../../components/SegmentedChoice";
 import { StatusBadge } from "../../components/StatusBadge";
 import { checklistTemplate } from "../../data/mockData";
-import { getFlightLifecycle } from "../../src/utils/flightLifecycle";
+import { friendlyErrorMessage } from "../../src/api/errorMessages";
+import { getFlightLifecycle, latestChecklist } from "../../src/utils/flightLifecycle";
 import { useFieldApp } from "../../state/FieldAppContext";
-import { colors, radius, sharedStyles, spacing, getMatchingBorder } from "../../theme/theme";
-import type {
-  ChecklistItemState,
-  ChecklistStatus,
-  ChecklistType,
-} from "../../types/domain";
+import { colors, sharedStyles, spacing } from "../../theme/theme";
+import type { ChecklistItemState, ChecklistType, FlightSession } from "../../types/domain";
+
+// The first six inspection items map to the checklist write contract.
+const requiredItems = checklistTemplate.slice(0, 6);
 
 export default function ChecklistsScreen() {
-  const {
-    missions,
-    flights,
-    checklists,
-    user,
-    saveChecklist,
-    selectedMissionId,
-    selectedFlightId,
-    selectedChecklistType,
-    setSelectedMissionId,
-    setSelectedFlightId,
-    setSelectedChecklistType,
-  } = useFieldApp();
+  const { missions, flights, selectedMissionId, selectedFlightId, setSelectedMissionId, setSelectedFlightId } = useFieldApp();
+  const mission = missions.find((record) => record.id === selectedMissionId) ?? missions[0];
+  const missionFlights = flights.filter((flight) => flight.missionId === mission?.id);
+  const selected = missionFlights.find((flight) => flight.id === selectedFlightId) ?? missionFlights[0];
+  return <AppShell>
+    <ScreenHeader title="Flight checklists"/>
+    {mission ? <FormSection title="Assignment">
+      <Text style={sharedStyles.label}>Mission</Text>
+      <SegmentedChoice value={mission.id} options={missions.map((record) => ({ label: record.code, value: record.id }))}
+        onChange={(id) => {
+          setSelectedMissionId(id);
+          setSelectedFlightId(flights.find((flight) => flight.missionId === id)?.id ?? "");
+        }}/>
+      {selected ? <>
+        <Text style={sharedStyles.label}>Flight</Text>
+        <SegmentedChoice value={selected.id} options={missionFlights.map((flight) => ({ label: flight.code, value: flight.id }))}
+          onChange={setSelectedFlightId}/>
+      </> : <Text>No assigned flight for this mission.</Text>}
+    </FormSection> : <Text>Download an assigned mission to open its checklist.</Text>}
+    {selected && <FlightInspection key={`${selected.id}:${selected.status}`} flight={selected}/>}
+  </AppShell>;
+}
 
-  const [missionId, setMissionId] = useState(selectedMissionId || missions[0]?.id || "");
-  const flightOptions = flights.filter(
-    (flight) => flight.missionId === missionId
-  );
-  const [flightSessionId, setFlightSessionId] = useState(
-    selectedFlightId || flightOptions[0]?.id || flights[0]?.id || ""
-  );
-  const [type, setType] = useState<ChecklistType>(selectedChecklistType || "pre-flight");
-  const [checkedBy, setCheckedBy] = useState(user.fullName);
+function FlightInspection({ flight }: { flight: FlightSession }) {
+  const { user, checklists, saveChecklist } = useFieldApp();
+  const type: ChecklistType = flight.status === "planned" ? "pre-flight" : "post-flight";
+  const lifecycle = getFlightLifecycle(flight, checklists);
+  const [items, setItems] = useState<ChecklistItemState[]>(() => requiredItems.map((item) => ({ ...item, value: "unanswered" })));
   const [remarks, setRemarks] = useState("");
-  const [items, setItems] = useState<ChecklistItemState[]>(
-    checklistTemplate.map((item) => ({ ...item, value: "pass" }))
-  );
-  const [lastSavedType, setLastSavedType] = useState<ChecklistType | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const latest = latestChecklist(checklists, flight.id, type);
+  const canRecord = user.permissions?.includes("checklists.submit") ?? true;
+  const canSubmit = canRecord && (flight.status === "planned" || lifecycle.canDoPostFlightChecklist);
+  const remaining = items.filter((item) => item.value === "unanswered").length;
 
-  // Sync when selected flight/mission/type updates from outside (e.g. from missions or uploads navigation)
-  useEffect(() => {
-    if (selectedMissionId) {
-      setMissionId(selectedMissionId);
+  const submit = async () => {
+    if (saving || remaining || !canSubmit) return;
+    setError("");
+    setSaving(true);
+    try {
+      await saveChecklist({
+        id: `chk-local-${Date.now()}`, missionId: flight.missionId, flightSessionId: flight.id, type,
+        checkedBy: user.fullName, checkedAt: new Date().toISOString(),
+        overallStatus: items.some((item) => item.value === "fail") ? "failed" : items.some((item) => item.value === "na") ? "conditional" : "passed",
+        remarks: remarks.trim(), items, syncStatus: "pending_sync",
+      });
+      setSaved(true);
+    } catch (failure) {
+      setError(friendlyErrorMessage(failure));
+    } finally {
+      setSaving(false);
     }
-  }, [selectedMissionId]);
-
-  useEffect(() => {
-    if (selectedFlightId) {
-      setFlightSessionId(selectedFlightId);
-    }
-  }, [selectedFlightId]);
-
-  useEffect(() => {
-    if (selectedChecklistType) {
-      setType(selectedChecklistType);
-    }
-  }, [selectedChecklistType]);
-
-  const currentFlight = flights.find((f) => f.id === flightSessionId);
-  const lifecycle = currentFlight ? getFlightLifecycle(currentFlight, checklists) : null;
-
-  const overallStatus = useMemo<ChecklistStatus>(() => {
-    if (items.some((item) => item.value === "fail")) return "failed";
-    if (items.some((item) => item.value === "na")) return "conditional";
-    return "passed";
-  }, [items]);
-
-  const submit = () => {
-    saveChecklist({
-      id: `chk-local-${Date.now()}`,
-      missionId,
-      flightSessionId,
-      type,
-      checkedBy,
-      checkedAt: new Date().toLocaleString(),
-      overallStatus,
-      remarks,
-      items,
-      syncStatus: "pending_sync",
-    });
-    setLastSavedType(type);
-    setRemarks("");
   };
 
-  return (
-    <AppShell>
-      <ScreenHeader
-        title="Flight Checklists"
-        subtitle="Pre-flight and post-flight checklist workflow. Records are saved locally and queued for sync."
-      />
-
-      {/* Stage Context Banner */}
-      <View
-        style={{
-          backgroundColor: type === "pre-flight" ? colors.primarySoft : colors.blueSoft,
-          borderRadius: radius.md,
-          borderWidth: 1,
-          borderColor: getMatchingBorder(type === "pre-flight" ? colors.primarySoft : colors.blueSoft),
-          padding: spacing.sm,
-          flexDirection: "row",
-          gap: spacing.sm,
-          alignItems: "center",
-        }}
-      >
-        <Ionicons
-          name={type === "pre-flight" ? "shield-checkmark-outline" : "clipboard-outline"}
-          size={24}
-          color={type === "pre-flight" ? colors.primary : colors.blue}
-        />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text
-            style={{
-              fontWeight: "700",
-              fontSize: 13,
-              color: type === "pre-flight" ? colors.primary : colors.blue,
-            }}
-          >
-            {type === "pre-flight"
-              ? "Stage 1 of 5: Pre-Flight Safety Checklist"
-              : "Stage 3 of 5: Post-Flight Verification Checklist"}
-          </Text>
-          <Text style={{ fontSize: 12, color: colors.ink, lineHeight: 16 }}>
-            {type === "pre-flight"
-              ? "In order to start this mission, you must complete the pre-flight checklist."
-              : "In order to upload files or complete this flight, you must perform the post-flight checklist first."}
-          </Text>
-        </View>
-        {lifecycle ? <FlightLifecycleIndicator compact lifecycle={lifecycle} /> : null}
-      </View>
-
-      {/* Setup */}
-      <FormSection title="Checklist setup">
-        <Text style={sharedStyles.label}>Mission</Text>
-        <SegmentedChoice
-          value={missionId}
-          onChange={(id) => {
-            setMissionId(id);
-            setSelectedMissionId(id);
-            const nextFlight = flights.find((flight) => flight.missionId === id)?.id ?? "";
-            setFlightSessionId(nextFlight);
-            setSelectedFlightId(nextFlight);
-          }}
-          options={missions.map((mission) => ({
-            label: mission.code,
-            value: mission.id,
-          }))}
-        />
-        <Text style={sharedStyles.label}>Flight session</Text>
-        <SegmentedChoice
-          value={flightSessionId}
-          onChange={(fId) => {
-            setFlightSessionId(fId);
-            setSelectedFlightId(fId);
-          }}
-          options={(flightOptions.length ? flightOptions : flights).map(
-            (flight) => ({ label: flight.code, value: flight.id })
-          )}
-        />
-        <Text style={sharedStyles.label}>Checklist type</Text>
-        <SegmentedChoice
-          value={type}
-          onChange={(newType) => {
-            setType(newType);
-            setSelectedChecklistType(newType);
-            setLastSavedType(null);
-          }}
-          options={[
-            { label: "Pre-flight", value: "pre-flight" },
-            { label: "Post-flight", value: "post-flight" },
-          ]}
-        />
-        <FieldInput
-          label="Checked by"
-          value={checkedBy}
-          onChangeText={setCheckedBy}
-        />
-      </FormSection>
-
-      {/* Checklist items */}
-      <View style={{ gap: spacing.xs }}>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: spacing.xs,
-            marginBottom: spacing.xxs,
-          }}
-        >
-          <Ionicons name="list-outline" size={18} color={colors.ink} />
-          <Text style={sharedStyles.sectionTitle}>Inspection items</Text>
-        </View>
-        {items.map((item) => (
-          <ChecklistItem
-            key={item.key}
-            item={item}
-            onChange={(value) =>
-              setItems((state) =>
-                state.map((current) =>
-                  current.key === item.key
-                    ? { ...current, value }
-                    : current
-                )
-              )
-            }
-          />
-        ))}
-      </View>
-
-      {/* Outcome */}
-      <FormSection title="Outcome and remarks">
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: spacing.sm,
-            flexWrap: "wrap",
-          }}
-        >
-          <Text style={sharedStyles.label}>Overall status</Text>
-          <StatusBadge status={overallStatus} />
-        </View>
-
-        {overallStatus === "failed" ? (
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: spacing.xs,
-              backgroundColor: colors.redSoft,
-              borderRadius: radius.md,
-              borderWidth: 1,
-              borderColor: getMatchingBorder(colors.redSoft),
-              padding: spacing.sm,
-            }}
-          >
-            <Ionicons name="alert-circle" size={18} color={colors.red} />
-            <Text
-              style={{
-                color: colors.red,
-                fontWeight: "600",
-                fontSize: 14,
-                flex: 1,
-              }}
-            >
-              Flight cannot proceed until failed items are resolved.
-            </Text>
-          </View>
-        ) : null}
-
-        {overallStatus === "conditional" ? (
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: spacing.xs,
-              backgroundColor: colors.amberSoft,
-              borderRadius: radius.md,
-              borderWidth: 1,
-              borderColor: getMatchingBorder(colors.amberSoft),
-              padding: spacing.sm,
-            }}
-          >
-            <Ionicons name="warning-outline" size={18} color={colors.amber} />
-            <Text
-              style={{
-                color: colors.amber,
-                fontWeight: "600",
-                fontSize: 14,
-                flex: 1,
-              }}
-            >
-              Conditional readiness: supervisor review recommended before
-              takeoff.
-            </Text>
-          </View>
-        ) : null}
-
-        <FieldInput
-          label="Remarks"
-          value={remarks}
-          onChangeText={setRemarks}
-          multiline
-          placeholder="Record weather notes, battery issue, route confirmation, or corrective action."
-        />
-        <PrimaryActionButton
-          label="Save Offline and Queue Sync"
-          icon="save-outline"
-          onPress={submit}
-        />
-
-        {/* Post-save Stage Progression Guidance */}
-        {lastSavedType === "pre-flight" && overallStatus !== "failed" && (
-          <View
-            style={{
-              backgroundColor: colors.greenSoft,
-              borderRadius: radius.md,
-              padding: spacing.md,
-              borderWidth: 1,
-              borderColor: getMatchingBorder(colors.greenSoft),
-              gap: spacing.xs,
-              marginTop: spacing.xs,
-            }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}>
-              <Ionicons name="checkmark-circle" size={18} color={colors.green} />
-              <Text style={{ fontWeight: "700", color: colors.green, fontSize: 14 }}>
-                Cleared for Stage 2: Start Flight
-              </Text>
-            </View>
-            <Text style={{ color: colors.ink, fontSize: 13, lineHeight: 18 }}>
-              Pre-flight checks verified. Return to the Missions screen to initiate the active flight session.
-            </Text>
-            <PrimaryActionButton
-              label="Go to Missions (Start Flight)"
-              icon="airplane-outline"
-              onPress={() => {
-                setSelectedMissionId(missionId);
-                setSelectedFlightId(flightSessionId);
-                router.push("/missions");
-              }}
-            />
-          </View>
-        )}
-
-        {lastSavedType === "post-flight" && overallStatus !== "failed" && (
-          <View
-            style={{
-              backgroundColor: colors.greenSoft,
-              borderRadius: radius.md,
-              padding: spacing.md,
-              borderWidth: 1,
-              borderColor: getMatchingBorder(colors.greenSoft),
-              gap: spacing.xs,
-              marginTop: spacing.xs,
-            }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}>
-              <Ionicons name="checkmark-circle" size={18} color={colors.green} />
-              <Text style={{ fontWeight: "700", color: colors.green, fontSize: 14 }}>
-                Cleared for Stage 4 & 5: Complete & Upload
-              </Text>
-            </View>
-            <Text style={{ color: colors.ink, fontSize: 13, lineHeight: 18 }}>
-              Post-flight checklist verified. You can now mark the flight as completed or upload recorded drone files.
-            </Text>
-            <View style={{ flexDirection: "row", gap: spacing.xs, flexWrap: "wrap" }}>
-              <PrimaryActionButton
-                label="Go to Missions (Complete)"
-                variant="secondary"
-                icon="airplane-outline"
-                onPress={() => {
-                  setSelectedMissionId(missionId);
-                  setSelectedFlightId(flightSessionId);
-                  router.push("/missions");
-                }}
-              />
-              <PrimaryActionButton
-                label="Proceed to Upload Files"
-                icon="cloud-upload-outline"
-                onPress={() => {
-                  setSelectedMissionId(missionId);
-                  setSelectedFlightId(flightSessionId);
-                  router.push("/uploads");
-                }}
-              />
-            </View>
-          </View>
-        )}
-      </FormSection>
-    </AppShell>
-  );
+  return <FormSection title={type === "pre-flight" ? "Pre-flight checklist" : "Post-flight checklist"}>
+    {latest && <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: spacing.xs }}>
+      <Text style={{ color: colors.ink, flexShrink: 1 }}>Latest result</Text>
+      <StatusBadge status={latest.overallStatus}/><StatusBadge status={latest.syncStatus}/>
+    </View>}
+    {!canRecord ? <Text style={{ color: colors.inkSecondary }}>Your role can view submitted checklist results.</Text> : flight.status === "flying" ? <>
+      <Text style={{ color: colors.inkSecondary }}>Record landing and flight completion before submitting a post-flight checklist.</Text>
+      <PrimaryActionButton label="Open mission" variant="secondary" onPress={() => router.push("/missions")}/>
+    </> : saved ? <>
+      <Text accessibilityLiveRegion="polite" style={{ color: colors.inkSecondary }}>
+        {latest?.syncStatus === "synced" ? "Checklist saved." : "Checklist queued. Open Sync to submit it when connected."}
+      </Text>
+      <PrimaryActionButton label={lifecycle.canUploadFiles ? "Open capture uploads" : "Return to mission"}
+        onPress={() => router.push(lifecycle.canUploadFiles ? "/uploads" : "/missions")}/>
+      <PrimaryActionButton label="Record another checklist" variant="secondary" onPress={() => {
+        setItems(requiredItems.map((item) => ({ ...item, value: "unanswered" })));
+        setRemarks("");
+        setSaved(false);
+      }}/>
+    </> : <>
+      <Text style={{ color: colors.inkSecondary }}>{remaining ? `${remaining} items to check` : "All inspection items answered"}</Text>
+      {items.map((item) => <ChecklistItem key={item.key} item={item}
+        onChange={(value) => setItems((current) => current.map((row) => row.key === item.key ? { ...row, value } : row))}/>)}
+      <FieldInput label="Notes (optional)" value={remarks} onChangeText={setRemarks} multiline/>
+      {error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
+      <PrimaryActionButton label={saving ? "Saving checklist…" : "Save checklist"} onPress={() => void submit()} disabled={saving || remaining > 0}/>
+    </>}
+  </FormSection>;
 }

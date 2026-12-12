@@ -34,6 +34,7 @@ export interface FieldUser {
   role: UserRole;
   organization: string;
   email: string;
+  permissions?: string[];
 }
 
 export interface Mission {
@@ -67,6 +68,7 @@ export interface FlightSession {
   drone: string;
   droneId?: string;
   pilot: string;
+  flightMode?: "manual" | "autonomous";
   plannedAltitude: number;
   takeoffLocation: string;
   landingLocation: string;
@@ -82,7 +84,7 @@ export interface FlightSession {
 export interface ChecklistItemState {
   key: string;
   label: string;
-  value: "pass" | "fail" | "na";
+  value: "pass" | "fail" | "na" | "unanswered";
 }
 
 export interface ChecklistRecord {

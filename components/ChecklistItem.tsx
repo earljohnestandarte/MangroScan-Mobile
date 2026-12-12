@@ -1,6 +1,6 @@
 import { Text, View } from "react-native";
 import type { ChecklistItemState } from "../types/domain";
-import { colors, radius, spacing, shadows } from "../theme/theme";
+import { colors, radius, spacing } from "../theme/theme";
 import { SegmentedChoice } from "./SegmentedChoice";
 
 const stateThemes: Record<string, { border: string; bg: string }> = {
@@ -26,11 +26,7 @@ export function ChecklistItem({
         borderColor: theme.border,
         borderRadius: radius.md,
         padding: spacing.md,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: spacing.md,
-        ...shadows.sm,
+        gap: spacing.xs,
       }}
     >
       <Text
@@ -38,13 +34,13 @@ export function ChecklistItem({
           color: colors.ink,
           fontSize: 15,
           fontWeight: "500",
-          flex: 1,
         }}
       >
         {item.label}
       </Text>
       <SegmentedChoice
         value={item.value}
+        labelPrefix={item.label}
         onChange={onChange}
         options={[
           { label: "Pass", value: "pass" },

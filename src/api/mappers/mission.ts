@@ -62,6 +62,7 @@ export function mapFlightSession(wire: FlightSessionResourceWire, drone?: DroneR
     drone: drone?.drone_name ?? "",
     droneId: wire.drone_id,
     pilot: pilotName ?? "",
+    flightMode: wire.flight_mode,
     plannedAltitude: wire.planned_altitude_meters ?? 0,
     takeoffLocation: wire.takeoff_location ? `${wire.takeoff_location.coordinates[1].toFixed(4)}, ${wire.takeoff_location.coordinates[0].toFixed(4)}` : "",
     landingLocation: wire.landing_location ? `${wire.landing_location.coordinates[1].toFixed(4)}, ${wire.landing_location.coordinates[0].toFixed(4)}` : "",

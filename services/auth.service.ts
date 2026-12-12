@@ -10,7 +10,7 @@ export interface AuthResult {
 export async function login(email: string, password: string): Promise<AuthResult> {
   const response = await authApi.login(email, password, "MangroScan Expo");
   await setStoredSession({ token: response.access_token, expiresAt: response.expires_at });
-  return { user: mapUser(response.user, response.roles) };
+  return { user: mapUser(response.user, response.roles, undefined, response.permissions) };
 }
 
 export async function logout(): Promise<void> {
@@ -35,5 +35,5 @@ export async function hasValidSession(): Promise<boolean> {
 /** Refreshes the current user's profile from the server. Throws (e.g. NetworkError) when unreachable. */
 export async function fetchCurrentUser(): Promise<FieldUser> {
   const response = await authApi.me();
-  return mapUser(response.user, response.roles, response.organization);
+  return mapUser(response.user, response.roles, response.organization, response.permissions);
 }

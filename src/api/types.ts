@@ -105,6 +105,7 @@ export interface FlightSessionResourceWire {
   drone_id: string;
   pilot_user_id: string;
   flight_code: string;
+  flight_mode?: "manual" | "autonomous";
   takeoff_location: GeoJsonPoint | null;
   landing_location: GeoJsonPoint | null;
   planned_altitude_meters: number | null;

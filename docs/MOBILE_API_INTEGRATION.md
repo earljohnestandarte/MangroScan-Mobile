@@ -74,12 +74,7 @@ After an image or video upload is finalized online, the Uploads screen exposes *
 
 ## Offline queue and retry
 
-`state/FieldAppContext.tsx` keeps the same `SyncQueueItem` outbox design as before. Every mutating action (checklist submit, flight start/complete/fail, upload) now:
-
-1. Updates local state optimistically.
-2. If online, attempts the real endpoint immediately (so 409/422 gate failures surface right away, not just on a later background sync).
-3. On failure or when offline, enqueues an outbox entry carrying enough information to replay that specific action later — **not** a generic patch. Flight lifecycle entries carry `{id, action: "start"|"complete"|"fail", ...fields}`.
-
+Flight transitions use the Laravel endpoints when connected. The confirmed status changes after the server accepts the action. A rejected online action leaves the current flight status available for correction. Offline actions enter the local outbox in timestamp order. If an earlier action fails to sync, later entries for that flight wait until it is resolved. Entries for other flights can continue.
 `services/sync.service.ts#syncOutbox` (invoked by "Sync Now"/auto-retry) replays each pending outbox item through its specific endpoint — `checklists.service`, `flightSessions.service`, or `uploads.service` — rather than the generic `SYNC-04` mobile sync-push endpoint.
 
 **Why not `SYNC-04`/`SYNC-05`:** both were unblocked in the tracker on the same day this integration was written, verified only against SQLite (not the production-shaped PostgreSQL/PostGIS database), and would require building a cursor/conflict-resolution UI against an endpoint with no track record. The per-entity endpoints this integration uses instead are all independently stable and already match the app's existing per-item outbox model. Revisit `SYNC-04`/`SYNC-05` once they've been confirmed against Postgres in a real environment.
@@ -100,8 +95,8 @@ Ground-truth validation drafts (`validation.tsx`) are marked `local_only` at cre
 | 409 | The server's conflict message (surfaced verbatim — usually a lifecycle/idempotency conflict) |
 | 422 | The first field validation message from `error.details` |
 | 429 | "Too many requests. Please wait a moment and try again." |
-| 5xx | "The server is temporarily unavailable. Your data is saved locally and will sync later." |
-| network failure | "Device is offline. Your data is saved locally and will sync later." |
+| 5xx | "The server is temporarily unavailable. Try again shortly." |
+| network failure | "Check your connection and try again." |
 
 No raw stack traces or Laravel error payloads are ever shown to the user.
 
@@ -130,3 +125,9 @@ No raw stack traces or Laravel error payloads are ever shown to the user.
 The app uses Expo SDK 57 and React Native 0.86. The SDK 54 documentation URL in `AGENTS.md` redirects to the latest reference. The implementation review used Expo's archived SDK 54 source, its SDK 57 safe-area reference, and the React Native 0.86 keyboard documentation. [Archived SDK 54 reference](https://raw.githubusercontent.com/expo/expo/sdk-54/docs/pages/versions/v54.0.0/index.mdx) · [Expo SDK 57 safe areas](https://docs.expo.dev/versions/v57.0.0/sdk/safe-area-context/) · [KeyboardAvoidingView](https://reactnative.dev/docs/0.86/keyboardavoidingview)
 
 Used `charles-unslop` after capturing the original Expo login at 390 and 768 px. The new screen uses the Web wordmark, coastal image and forest-green controls. It keeps the existing Laravel sign-in and platform token storage. `npm run typecheck` and an Expo static Web export passed. `scripts/verify-field-browser.mjs` checked six widths and verified keyboard focus, password visibility, an incorrect-password response and authenticated navigation using API fixtures. Before and after screenshots are stored under the temporary `mangroscan-ui-refinement` directory. No physical device was attached during the pass.
+
+## Confirmed field operations
+
+The field screen uses assigned flights and the most recent pre-flight record. An operator confirms takeoff after a passed pre-flight checklist, confirms landing before completing the flight, then records the post-flight checklist before uploading captures. Aborted or failed flights can record post-flight checks. Capture uploads require a completed flight and the relevant permission. The upload queue reports transfer progress and server finalization. Browser-selected files are available for retry during the current browser session. The native picker retains its local file cache behavior.
+
+Verification passed with npm typecheck, Expo lint, a static Web export, and the field browser script. The 390 and 768 px browser fixtures checked confirmation, a rejected completion leaving the flight active, post-flight ordering, real file selection, signed PUT, finalization, and the accessible 100% transfer indicator. Captures are stored under the temporary mangroscan-ui-refinement/after directory. Laravel Flight and Media feature tests separately passed 124 tests with 943 assertions and one skip. A native device was unavailable.

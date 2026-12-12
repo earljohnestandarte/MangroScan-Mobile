@@ -1,4 +1,5 @@
 import * as DocumentPicker from "expo-document-picker";
+import { Platform } from "react-native";
 
 import { getLocalFileSize, putFileToUploadUrl, type UploadProgressCallback } from "../src/api/upload";
 import * as dronesApi from "../src/api/endpoints/drones";
@@ -8,8 +9,32 @@ import type { UploadDataType, UploadRecord } from "../types/domain";
 
 export type { UploadProgressCallback };
 
+function pickDocuments(options: DocumentPicker.DocumentPickerOptions): Promise<DocumentPicker.DocumentPickerResult> {
+  if (Platform.OS !== "web" || typeof document === "undefined") return DocumentPicker.getDocumentAsync(options);
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = options.multiple ?? false;
+    input.accept = Array.isArray(options.type) ? options.type.join(",") : options.type ?? "";
+    input.hidden = true;
+    const cancel = () => { input.remove(); resolve({ canceled: true, assets: null }); };
+    input.addEventListener("cancel", cancel, { once: true });
+    input.addEventListener("change", () => {
+      const files = Array.from(input.files ?? []);
+      if (!files.length) { cancel(); return; }
+      input.remove();
+      resolve({ canceled: false, assets: files.map((file) => ({
+        uri: URL.createObjectURL(file), file, name: file.name, size: file.size,
+        mimeType: file.type || undefined, lastModified: file.lastModified,
+      })) });
+    }, { once: true });
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
 export async function pickDroneFiles() {
-  return DocumentPicker.getDocumentAsync({
+  return pickDocuments({
     multiple: true,
     copyToCacheDirectory: true,
     type: "*/*",
@@ -34,7 +59,7 @@ function fileFormatFromName(fileName: string): string {
 }
 
 export async function pickSrtTelemetryFile() {
-  return DocumentPicker.getDocumentAsync({
+  return pickDocuments({
     multiple: false,
     copyToCacheDirectory: true,
     type: "*/*",
@@ -42,7 +67,7 @@ export async function pickSrtTelemetryFile() {
 }
 
 export async function pickVideoTelemetryFile() {
-  return DocumentPicker.getDocumentAsync({
+  return pickDocuments({
     multiple: false,
     copyToCacheDirectory: true,
     type: ["video/*", "video/mp4", "video/quicktime", "*/*"],

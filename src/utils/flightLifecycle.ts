@@ -1,4 +1,4 @@
-import type { ChecklistRecord, ChecklistStatus, FlightSession } from "../../types/domain";
+import type { ChecklistRecord, ChecklistStatus, ChecklistType, FlightSession } from "../../types/domain";
 
 export type FlightStage = 1 | 2 | 3 | 4 | 5;
 
@@ -16,149 +16,55 @@ export interface FlightLifecycleInfo {
   statusBadgeLabel: string;
   hasPreFlightChecklist: boolean;
   preFlightChecklistStatus?: ChecklistStatus;
-  isFlightStarted: boolean; // status === "flying" || "completed"
+  isFlightStarted: boolean;
   hasPostFlightChecklist: boolean;
   postFlightChecklistStatus?: ChecklistStatus;
-  isFlightCompleted: boolean; // status === "completed"
-  canStartFlight: boolean; // hasPreFlightChecklist && status === "planned"
-  canDoPostFlightChecklist: boolean; // status === "flying" || "completed"
-  canCompleteFlight: boolean; // status === "flying" && hasPostFlightChecklist
-  canUploadFiles: boolean; // hasPostFlightChecklist
+  isFlightCompleted: boolean;
+  canStartFlight: boolean;
+  canDoPostFlightChecklist: boolean;
+  canCompleteFlight: boolean;
+  canUploadFiles: boolean;
   steps: FlightStageStep[];
   instruction: string;
   blockReason?: string;
 }
 
-/**
- * Calculates the strict 5-stage sequential lifecycle state for a given flight session:
- * Stage 1: Pre-flight Checklist
- * Stage 2: Start Flight
- * Stage 3: Post-flight Checklist
- * Stage 4: Complete Flight
- * Stage 5: Upload Files
- */
-export function getFlightLifecycle(
-  flight: FlightSession,
-  checklists: ChecklistRecord[]
-): FlightLifecycleInfo {
-  const flightChecklists = checklists.filter((c) => c.flightSessionId === flight.id);
+export function latestChecklist(checklists: ChecklistRecord[], flightId: string, type: ChecklistType): ChecklistRecord | undefined {
+  return checklists.filter((record) => record.flightSessionId === flightId && record.type === type)
+    .sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt))[0];
+}
 
-  const preChecklist = flightChecklists.find((c) => c.type === "pre-flight");
-  const postChecklist = flightChecklists.find((c) => c.type === "post-flight");
-
-  const hasPreFlightChecklist = !!preChecklist && preChecklist.overallStatus !== "failed";
-  const hasPostFlightChecklist = !!postChecklist && postChecklist.overallStatus !== "failed";
-
-  const isFlying = flight.status === "flying";
-  const isCompleted = flight.status === "completed";
-
-  let stage: FlightStage = 1;
-
-  if (isCompleted) {
-    stage = 5;
-  } else if (isFlying) {
-    if (!hasPostFlightChecklist) {
-      stage = 3;
-    } else {
-      stage = 4;
-    }
-  } else if (!hasPreFlightChecklist) {
-    stage = 1;
-  } else {
-    stage = 2;
-  }
-
-  const canStartFlight = hasPreFlightChecklist && flight.status === "planned";
-  const canDoPostFlightChecklist = isFlying || isCompleted;
-  const canCompleteFlight = isFlying && hasPostFlightChecklist;
-  const canUploadFiles = hasPostFlightChecklist;
-
-  let stageName = "Stage 1: Pre-flight Checklist";
-  let statusBadgeLabel = "Stage 1: Pre-flight";
-  let instruction = "In order to start this mission, you must complete the pre-flight checklist.";
-  let blockReason: string | undefined = "In order to start this mission, you must complete the pre-flight checklist.";
-
-  if (stage === 1) {
-    stageName = "Stage 1: Pre-flight Checklist";
-    statusBadgeLabel = "Stage 1: Pre-flight";
-    instruction = "In order to start this mission, you must complete the pre-flight checklist.";
-    blockReason = "In order to start this mission, you must complete the pre-flight checklist.";
-  } else if (stage === 2) {
-    stageName = "Stage 2: Start Flight";
-    statusBadgeLabel = "Stage 2: Ready to Start";
-    instruction = "Pre-flight checklist completed. Flight is cleared for takeoff.";
-    blockReason = undefined;
-  } else if (stage === 3) {
-    stageName = "Stage 3: Post-flight Checklist";
-    statusBadgeLabel = "Stage 3: Post-flight Needed";
-    instruction = "Sortie in flight. In order to complete this flight or upload files, you must perform the post-flight checklist first.";
-    blockReason = "In order to complete this flight or upload files, you must perform the post-flight checklist first.";
-  } else if (stage === 4) {
-    stageName = "Stage 4: Complete Flight";
-    statusBadgeLabel = "Stage 4: Ready to Complete";
-    instruction = "Post-flight inspection verified. Flight is ready to be marked as completed.";
-    blockReason = undefined;
-  } else if (stage === 5) {
-    stageName = "Stage 5: Upload Files";
-    statusBadgeLabel = "Stage 5: Upload Ready";
-    instruction = "Flight completed. You can now import drone files and .SRT telemetry.";
-    blockReason = undefined;
-  }
-
-  const steps: FlightStageStep[] = [
-    {
-      stage: 1,
-      label: "1. Pre-flight",
-      isCurrent: stage === 1,
-      isCompleted: hasPreFlightChecklist,
-      isLocked: false,
-    },
-    {
-      stage: 2,
-      label: "2. Start",
-      isCurrent: stage === 2,
-      isCompleted: isFlying || isCompleted,
-      isLocked: !hasPreFlightChecklist,
-    },
-    {
-      stage: 3,
-      label: "3. Post-flight",
-      isCurrent: stage === 3,
-      isCompleted: hasPostFlightChecklist,
-      isLocked: !isFlying && !isCompleted,
-    },
-    {
-      stage: 4,
-      label: "4. Complete",
-      isCurrent: stage === 4,
-      isCompleted: isCompleted,
-      isLocked: !hasPostFlightChecklist || (!isFlying && !isCompleted),
-    },
-    {
-      stage: 5,
-      label: "5. Upload",
-      isCurrent: stage === 5,
-      isCompleted: isCompleted && hasPostFlightChecklist,
-      isLocked: !hasPostFlightChecklist,
-    },
+export function getFlightLifecycle(flight: FlightSession, checklists: ChecklistRecord[]): FlightLifecycleInfo {
+  const pre = latestChecklist(checklists, flight.id, "pre-flight");
+  const post = latestChecklist(checklists, flight.id, "post-flight");
+  const hasPreFlightChecklist = pre?.overallStatus === "passed" && pre.syncStatus !== "failed" && pre.syncStatus !== "conflict";
+  const hasPostFlightChecklist = Boolean(post && post.syncStatus !== "failed" && post.syncStatus !== "conflict");
+  const flying = flight.status === "flying";
+  const completed = flight.status === "completed";
+  const ended = completed || flight.status === "aborted" || flight.status === "failed";
+  const canStartFlight = flight.status === "planned" && hasPreFlightChecklist;
+  const canUploadFiles = completed && hasPostFlightChecklist;
+  const stage: FlightStage = canUploadFiles ? 5 : ended ? 4 : flying ? 3 : canStartFlight ? 2 : 1;
+  const names = ["Pre-flight checklist", "Record flight start", "Record flight completion", "Post-flight checklist", "Upload captures"];
+  const instructions = [
+    "Submit a passed pre-flight checklist before recording takeoff.",
+    "Record takeoff when the flight starts.",
+    "Record completion after landing. You can then submit the post-flight checklist.",
+    hasPostFlightChecklist ? "The post-flight checklist is recorded." : "Record the post-flight checklist after the flight ends.",
+    "Choose captured files to submit for processing.",
   ];
-
+  const done = [hasPreFlightChecklist, Boolean(flight.startedAt) || flying || completed, ended, hasPostFlightChecklist, false];
+  const unlocked = [true, hasPreFlightChecklist, flying || ended, ended, canUploadFiles];
+  const steps = names.map((label, index): FlightStageStep => ({
+    stage: (index + 1) as FlightStage, label, isCurrent: index + 1 === stage,
+    isCompleted: done[index], isLocked: !unlocked[index],
+  }));
   return {
-    stage,
-    stageName,
-    statusBadgeLabel,
-    hasPreFlightChecklist,
-    preFlightChecklistStatus: preChecklist?.overallStatus,
-    isFlightStarted: isFlying || isCompleted,
-    hasPostFlightChecklist,
-    postFlightChecklistStatus: postChecklist?.overallStatus,
-    isFlightCompleted: isCompleted,
-    canStartFlight,
-    canDoPostFlightChecklist,
-    canCompleteFlight,
-    canUploadFiles,
-    steps,
-    instruction,
-    blockReason,
+    stage, stageName: names[stage - 1], statusBadgeLabel: names[stage - 1],
+    hasPreFlightChecklist, preFlightChecklistStatus: pre?.overallStatus,
+    isFlightStarted: flying || ended, hasPostFlightChecklist, postFlightChecklistStatus: post?.overallStatus,
+    isFlightCompleted: completed, canStartFlight, canDoPostFlightChecklist: ended, canCompleteFlight: flying,
+    canUploadFiles, steps, instruction: instructions[stage - 1],
+    blockReason: stage === 1 || (stage === 4 && !hasPostFlightChecklist) ? instructions[stage - 1] : undefined,
   };
 }

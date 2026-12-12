@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, getMatchingBorder, radius, shadows, spacing } from "../theme/theme";
@@ -47,8 +47,8 @@ function ToastNotification({
   toast: ToastItem;
   onDismiss: () => void;
 }) {
-  const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(-16)).current;
+  const [opacity] = useState(() => new Animated.Value(0));
+  const [translateY] = useState(() => new Animated.Value(-16));
 
   useEffect(() => {
     Animated.parallel([
@@ -100,7 +100,7 @@ function ToastNotification({
       ]}
     >
       <Ionicons name={config.icon} size={20} color={config.fg} style={styles.icon} />
-      <Text style={[styles.message, { color: config.text }]} numberOfLines={3}>
+      <Text accessibilityLiveRegion="polite" style={[styles.message, { color: config.text }]} numberOfLines={3}>
         {toast.message}
       </Text>
       <Pressable onPress={onDismiss} hitSlop={10} style={styles.closeBtn}>

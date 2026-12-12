@@ -65,15 +65,22 @@ export async function syncOutbox(queue: SyncQueueItem[], online: boolean): Promi
     );
   }
 
-  const results: SyncQueueItem[] = [];
-  for (const item of queue) {
-    if (item.syncStatus === "synced" || item.syncStatus === "local_only") {
-      results.push(item);
+  const results = new Map<string, SyncQueueItem>();
+  const blockedFlights = new Set<string>();
+  // The queue is displayed newest first. Submit dependent flight records in capture order.
+  const ordered = [...queue].reverse().sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  for (const item of ordered) {
+    if (item.syncStatus === "synced" || item.syncStatus === "local_only") continue;
+    const { id, flightSessionId } = item.entityPayload as { id?: string; flightSessionId?: string };
+    const flight = item.entityType === "flight_session" ? id : flightSessionId;
+    if (flight && blockedFlights.has(flight)) {
+      results.set(item.localId, { ...item, syncStatus: "pending_sync", errorMessage: "Resolve the earlier flight record first." });
       continue;
     }
     const updatedAt = new Date().toISOString();
     const result = await replayItem(item);
-    results.push({
+    if (flight && result.nextStatus !== "synced") blockedFlights.add(flight);
+    results.set(item.localId, {
       ...item,
       syncStatus: result.nextStatus,
       retryCount: result.nextStatus === "synced" ? item.retryCount : item.retryCount + 1,
@@ -82,5 +89,5 @@ export async function syncOutbox(queue: SyncQueueItem[], online: boolean): Promi
       lastSyncedAt: result.nextStatus === "synced" ? updatedAt : item.lastSyncedAt,
     });
   }
-  return results;
+  return queue.map((item) => results.get(item.localId) ?? item);
 }

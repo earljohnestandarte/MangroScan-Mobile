@@ -3,8 +3,8 @@ import { colors, radius, spacing } from "../theme/theme";
 import { useFieldApp } from "../state/FieldAppContext";
 
 export function ConnectionIndicator() {
-  const { online, outbox, settings } = useFieldApp();
-  const pending = outbox.filter((item) => item.syncStatus !== "synced").length;
+  const { online, outbox } = useFieldApp();
+  const pending = outbox.filter((item) => !["synced", "local_only"].includes(item.syncStatus)).length;
   return (
     <View
       style={{
@@ -27,14 +27,15 @@ export function ConnectionIndicator() {
         }}
       />
       <Text
+        accessibilityLiveRegion="polite"
         style={{
-          color: online ? colors.green : colors.amber,
-          fontSize: 11,
+          color: colors.ink,
+          fontSize: 12,
           fontWeight: "600",
           letterSpacing: 0.2,
         }}
       >
-        {online ? "Online" : "Offline"} · {pending} pending
+        {online ? "Connected" : "Offline"}{pending ? ` · ${pending} queued` : ""}
       </Text>
     </View>
   );

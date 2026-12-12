@@ -6,10 +6,12 @@ export function SegmentedChoice<T extends string>({
   value,
   options,
   onChange,
+  labelPrefix,
 }: {
   value: T;
   options: { label: string; value: T }[];
   onChange: (value: T) => void;
+  labelPrefix?: string;
 }) {
   return (
     <View
@@ -24,12 +26,15 @@ export function SegmentedChoice<T extends string>({
         return (
           <Pressable
             key={option.value}
+            accessibilityRole="button"
+            accessibilityLabel={labelPrefix ? `${labelPrefix}, ${option.label}` : option.label}
+            accessibilityState={{ selected }}
             onPress={() => {
-              Haptics.selectionAsync();
+              void Haptics.selectionAsync().catch(() => undefined);
               onChange(option.value);
             }}
             style={({ pressed }) => ({
-              minHeight: 40,
+              minHeight: 44,
               borderRadius: radius.sm,
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.xs,
